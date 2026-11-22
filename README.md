@@ -19,7 +19,7 @@
 <p>Four projects made to be used together, so you can play World of Warcraft from the couch with only a controller:</p>
 <ul>
 <li><strong>Ubermoc UI</strong> (this addon): it makes the game playable without a mouse or keyboard.</li>
-<li><strong><a href="https://github.com/ubermoc/Ubermoc-Forever">Ubermoc Forever</a></strong> (<a href="https://www.curseforge.com/wow/addons/ubermoc-forever">CurseForge</a>): a default UI for World of Warcraft: Forever that works 100% with a controller, designed for the Steam Deck and Steam Controller.</li>
+<li><strong><a href="https://github.com/ubermoc/Ubermoc-Forever">Ubermoc Forever</a></strong> (<a href="https://www.curseforge.com/wow/addons/ubermoc-forever">CurseForge</a>): a default look for World of Warcraft: Forever that works 100% with a controller, made for the Steam Deck and Steam Controller and works with other controllers too.</li>
 <li><strong><a href="https://github.com/ubermoc/Ubermoc-Speech">Ubermoc Speech</a></strong>: a Decky plugin for typing. Hold a button, speak, and your words are typed into chat or anything else with focus.</li>
 <li><strong><a href="https://github.com/ubermoc/Ubermoc-Warcraft-Mod-Updater">Ubermoc Warcraft Mod Updater</a></strong>: a Decky plugin that installs Ubermoc UI the first time you open Midnight or Forever, and keeps it (and your other GitHub addons) updated from Gaming Mode.</li>
 </ul>
