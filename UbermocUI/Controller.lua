@@ -86,17 +86,20 @@ local function classify(name, vendor, product)
     local n = (name or ""):lower()
     if n:find("steam") or n:find("valve") then return "steam" end
     if type(vendor) == "number" and vendor == 10462 then return "steam" end               -- Valve
-    if n:find("dualsense") or n:find("ps5") or n:find("dualshock 4") or n:find("ps4") or n:find("wireless controller") then return "ps5" end
+    if n:find("dualsense") or n:find("ps5") or n:find("dualshock 4") or n:find("ps4") then return "ps5" end
+    -- "Wireless Controller" is Sony's name for its pad, but an Xbox pad over Bluetooth is "Xbox Wireless Controller":
+    -- the makers that can be told for certain are looked at before those two words are.
+    if n:find("xbox") or n:find("x%-box") or n:find("xinput") or vendor == 1118 then return "xbox" end    -- Microsoft
+    if n:find("nintendo") or vendor == 1406 then return "switch" end                                       -- Nintendo
+    if n:find("wireless controller") then return "ps5" end
     if n:find("dualshock 3") or n:find("ps3") or n:find("playstation%(r%)3") or n:find("playstation 3") then return "ps3" end
     if n:find("switch") or n:find("pro controller") or n:find("joy%-con") or n:find("nintendo") then return "switch" end
     if type(vendor) == "number" then
         if vendor == 1356 then return (product == 616) and "ps3" or "ps5" end              -- Sony
-        if vendor == 1406 then return "switch" end                                         -- Nintendo
-        if vendor == 1118 then return "xbox" end                                           -- Microsoft
     end
-    if n:find("xbox") or n:find("x%-box") or n:find("xinput") then return "xbox" end
     return nil
 end
+API.classifyPad = classify
 API.padDevices = {}
 local function detect()
     detectedName, detectedReal = nil, nil
@@ -484,6 +487,15 @@ end
 
 local function saveBinds()
     if SaveBindings and GetCurrentBindingSet then pcall(SaveBindings, GetCurrentBindingSet()) end
+end
+
+-- Every key and button bind back to the ones the game ships with, and saved: the same two calls the game's own
+-- Key Bindings page makes. (The old name for the set, DEFAULT_BINDINGS, no longer exists in the game.)
+function API.loadDefaultBinds()
+    local set = Enum and Enum.BindingSet and Enum.BindingSet.Default or DEFAULT_BINDINGS or 0
+    if not LoadBindings or not pcall(LoadBindings, set) then return false end
+    saveBinds()
+    return true
 end
 
 -- A key listed under an action it no longer triggers. The game keeps one action per key, but the lists
@@ -1059,8 +1071,7 @@ local function build()
         end
         armed = false
         resetBtn:SetText("Reset all key binds to Blizzard's defaults")
-        if LoadBindings and DEFAULT_BINDINGS then pcall(LoadBindings, DEFAULT_BINDINGS) end
-        saveBinds()
+        if not API.loadDefaultBinds() then say("The game did not reset the key binds.") end
         refreshAll()
     end)
     API.newButton(sc, "Show controller details in chat", 230, 318, ry, function()

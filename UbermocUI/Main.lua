@@ -3380,8 +3380,7 @@ local function buildMiscPanel()
         if InCombatLockdown() then print("|cff00ccffUbermoc UI|r Can't reset in combat."); return end
         -- Key and controller binds go back to the game's own defaults; the addon fills in its controller
         -- binds again after the reload. WoW's other settings are not touched.
-        if LoadBindings and DEFAULT_BINDINGS then pcall(LoadBindings, DEFAULT_BINDINGS) end
-        if SaveBindings and GetCurrentBindingSet then pcall(SaveBindings, GetCurrentBindingSet()) end
+        UbermocUIAPI.loadDefaultBinds()
         UbermocUIDB.wipeOnReload = true
         ReloadUI()
     end)
