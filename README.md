@@ -1,7 +1,8 @@
 <p align="center"><img src="images/banner-cinematic.jpg" alt="Ubermoc UI" width="900"></p>
 
 <h1 align="center">Ubermoc UI</h1>
-<h3 align="center">Play World of Warcraft without ever touching a mouse or keyboard.</h3>
+<h3 align="center">Play World of Warcraft: Forever without ever touching a mouse or keyboard.</h3>
+<p align="center">Made for World of Warcraft: Forever only.</p>
 
 <p>The whole point of this addon is <strong>immersion</strong>. You sit back with a controller and play, from the first login to the last raid, and never reach for anything else. Every window, menu, vendor, quest and bag can be reached with the controller alone.</p>
 
@@ -28,8 +29,7 @@
 <h2>Features</h2>
 
 <h3>Controller layouts</h3>
-<p>Four action bar layers per controller, using shared modifier buttons. Start opens the game menu, Select opens the map. On a Steam Controller the back buttons give you interact and jump. Every button's job is shown on the Buttons page, and you can test your buttons and rebuild the binds with one press.</p>
-<p align="center"><img src="images/controller-buttons-page.jpg" alt="The Buttons page" width="800"><br><em>The Buttons page: pick your controller, see what every button does, rebuild the binds.</em></p>
+<p>Four action bar layers per controller, using shared modifier buttons. Start opens the game menu, Select opens the map. On a Steam Controller the back buttons give you interact and jump. The Buttons page shows what every button does, one held button at a time: A changes a button, X clears it. The Setup tab tests your buttons and rebuilds the binds, with an undo.</p>
 <p align="center"><img src="images/controller-diagram.jpg" alt="Controller diagram" width="620"><br><em>Every button labelled, so you always know what it does.</em></p>
 <p align="center"><img src="images/action-bar.jpg" alt="Action bar with controller labels" width="800"><br><em>The action bar is labelled with your controller's buttons, not keyboard keys.</em></p>
 
@@ -81,8 +81,7 @@
 <p align="center"><img src="images/radial-ring.jpg" alt="Radial menu" width="320"><br><em>The menu ring, with each entry named.</em></p>
 
 <h3>A minimal interface</h3>
-<p>Parts of the interface fade out of the way until you need them. Choose what fades, and when: in combat, at full health, while moving, mounted, in a group and more. The minimap and quest tracker are restyled to match.</p>
-<p align="center"><img src="images/settings-fading-chat.jpg" alt="Fading rules" width="800"><br><em>Set when each part fades, here for chat.</em></p>
+<p>Parts of the interface fade out of the way until you need them. Choose what fades, and when: in combat, when your health is not full, while moving, mounted, in a group and more. Only the situations you add are listed. The minimap and quest tracker are restyled to match.</p>
 <p align="center"><img src="images/minimap-quests.jpg" alt="Minimap and quests" width="260"><br><em>The minimap and quest tracker.</em></p>
 
 <h3>Aiming ground spells</h3>
@@ -95,7 +94,7 @@
 <h2>Getting started</h2>
 <ol>
 <li>Install the addon and log in. Open the settings from the game's Options, under AddOns, then Ubermoc UI.</li>
-<li>Choose your controller on the Controller page and rebuild the binds.</li>
+<li>Open Buttons, then the Setup tab: check that your controller is the right one and rebuild the binds.</li>
 <li><strong>Steam Controller:</strong> in Steam's controller settings for WoW, set R4 = Left Shift, R5 = Left Ctrl, L4 = F6 and L5 = Space, and start WoW from Steam.</li>
 </ol>
 

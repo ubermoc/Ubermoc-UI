@@ -20,4 +20,4 @@ If the permission check blocks a public step such as `gh release create`, stop a
 - This repo has no packager workflow: GitHub and CurseForge are both done by hand from the steps above. I stay logged in to CurseForge in Chrome myself; never type my password. If the browser tools are not available, stop and tell me.
 
 ## Related projects
-This addon is one of four linked Ubermoc projects (the Updater installs it, Speech types for it, Forever is the controller-first addon for Forever and Midnight). How they fit together is in the shared rules file. Do not change Ubermoc Forever from here.
+This addon is one of four linked Ubermoc projects (the Updater installs it, Speech types for it, Ubermoc Forever is the default look; all of them are for World of Warcraft: Forever only). How they fit together is in the shared rules file. Do not change Ubermoc Forever from here.
