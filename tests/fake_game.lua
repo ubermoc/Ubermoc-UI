@@ -228,7 +228,7 @@ function M:SetAtlas(t) self.tex = t end
 function M:SetRotation(r) self.rot = r end
 function M:SetBlendMode(b) self.blend = b end
 function M:SetVertexColor(r, g, b, a) self.vc = { r, g, b, a or 1 } end
-function M:CreateTexture(_, layer) local o = new("tex", self); o.layer = layer or "ARTWORK"; return o end
+function M:CreateTexture(_, layer, _, sub) local o = new("tex", self); o.layer = layer or "ARTWORK"; o.sub = sub or 0; return o end
 function M:CreateFontString(_, layer, font) local o = new("fs", self); o.layer = layer or "OVERLAY"; o.font = font; return o end
 function M:SetScrollChild(c) self.child = c; c.parent = self; c.isChild = true; if #c.points == 0 then c.points = { { "TOPLEFT", self, "TOPLEFT", 0, 0 } } end; self.kids[#self.kids + 1] = c end
 function M:SetVerticalScroll(v) self.vs = v end

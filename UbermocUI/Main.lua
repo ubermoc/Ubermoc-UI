@@ -1961,8 +1961,8 @@ local FADE_CATS = {
                    "ui_xp", "ui_strip", "ui_info", "ui_box", "ui_compass", "ui_perf", "ui_clock" } },
     { "Action bars", { "mainbar", "sidebars", "abarcustom", "classbars", "vehiclebtn", "micro", "bags", "xpbar", "extra" } },
     { "Unit frames", { "player", "pet", "target", "tot", "focus", "fot", "boss", "arena", "party", "classres", "totem", "prd", "castbar" } },
-    { "Halo frames (Ubermoc UI)", { "ringhud", "petframe", "ringtarget", "ringtot", "ringfocus", "ringfot", "partyframes", "raidframes" } },
-    { "Floating frames (Ubermoc UI)", { "flplayer", "flpet", "fltarget", "fltot", "flfocus", "flfot", "flparty", "flraid" } },
+    { "Halo frames", { "ringhud", "petframe", "ringtarget", "ringtot", "ringfocus", "ringfot", "partyframes", "raidframes" } },
+    { "Floating frames", { "flplayer", "flpet", "fltarget", "fltot", "flfocus", "flfot", "flparty", "flraid" } },
     { "Nameplates", { "npenemy", "npfriendly" } },
     { "Auras and cooldowns", { "buffs", "debuffs", "cd_essential", "cd_utility", "cd_buffs", "cd_bars", "procs", "loc" } },
     { "Combat and encounters", { "meter", "encounter", "encwarn", "raidwarn" } },
@@ -1975,7 +1975,7 @@ local function buildEditor(parent, list)
     local rightPane, pickFS
     local listBtns, rows = {}, {}
     local nameFS, foundFS, hideCB, copyBtn, pasteBtn, clipFS
-    local placeRows, upB, dnB
+    local placeRows, upB, dnB, rowAdd, rowNote
 
     local function framesFound(e)
         if e.plates or e.custom then return 1 end
@@ -2006,15 +2006,31 @@ local function buildEditor(parent, list)
             or ("Frames found: " .. n .. " of " .. #e.frames))
         local o = UbermocUIDB.elements[e.key] or {}
         hideCB:SetChecked(o.hide == true)
+        -- only the situations with a value are listed, then a button to add one; adding shows the others to pick from
+        local pos, left = 0, 0
+        for _, k in ipairs(STATE_KEYS) do if o[k] == nil then left = left + 1 end end
+        if left == 0 then rowAdd.on = false end
         for _, k in ipairs(STATE_KEYS) do
             local r = rows[k]
             local v = o[k]
+            local show = (v ~= nil) ~= (rowAdd.on == true)
+            r:SetShown(show)
+            r.sl:SetShown(v ~= nil)
+            if show then
+                r:ClearAllPoints(); r:SetPoint("TOPLEFT", 0, -pos * rowAdd.step)
+                pos = pos + 1
+            end
             r:SetAlpha(o.hide and 0.5 or 1)
             r.cb:SetChecked(v ~= nil)
             setSlider(r.sl, v or 1)
             r.sl.text:SetText(v and pct(v) or "normal")
             setSliderActive(r.sl, v ~= nil)
         end
+        rowAdd:SetShown(left > 0)
+        rowAdd:SetText(rowAdd.on and "Back" or (pos == 0 and "Add a situation" or "Add another situation"))
+        rowAdd:ClearAllPoints(); rowAdd:SetPoint("TOPLEFT", 0, -pos * rowAdd.step - 4)
+        rowAdd.fit(pos + (left > 0 and 1 or 0))
+        rowNote:SetText(o.hide and "Always hidden: the situations below do nothing until that is off." or rowAdd.on and "Pick when it should fade:" or (pos == 0 and "This never fades. Add a situation to change that." or "The first one that applies wins, from the top. Untick one to remove it."))
         local clip = UbermocUIDB.clipboard
         copyBtn:SetEnabled(next(o) ~= nil)
         pasteBtn:SetEnabled(clip ~= nil)
@@ -2188,6 +2204,7 @@ local function buildEditor(parent, list)
         b:SetScript("OnLeave", function() b.hover:Hide() end)
         b:SetScript("OnClick", function()
             idx = i
+            if rowAdd then rowAdd.on = false end
             refresh()
         end)
         listBtns[i] = b
@@ -2217,15 +2234,16 @@ local function buildEditor(parent, list)
     end)
 
     -- The situation rows scroll too (mouse wheel or the Up / Down buttons).
-    local RVIS, RROW = 11, 25
+    local RVIS, RROW = 9, 28
     local rScroll = 0
-    local rMax = math.max(0, (#STATE_KEYS - RVIS) * RROW)
+    local rMax = math.max(0, (#STATE_KEYS + 1 - RVIS) * RROW)
     local rClip = CreateFrame("Frame", nil, rp)
     rClip:SetSize(420, RVIS * RROW)
-    rClip:SetPoint("TOPLEFT", 222, -172)
+    rClip:SetPoint("TOPLEFT", 222, -192)
+    rowNote = newLabel(rp, "", 222, -172, "GameFontHighlightSmall")
     rClip:SetClipsChildren(true)
     local rContent = CreateFrame("Frame", nil, rClip)
-    rContent:SetSize(420, #STATE_KEYS * RROW)
+    rContent:SetSize(420, (#STATE_KEYS + 1) * RROW)
     rContent:SetPoint("TOPLEFT", rClip, "TOPLEFT", 0, 0)
     local function setRowScroll(v)
         v = math.max(0, math.min(rMax, v))
@@ -2251,6 +2269,7 @@ local function buildEditor(parent, list)
             if v then
                 if not t then t = {}; UbermocUIDB.elements[e.key] = t end
                 t[k] = 0.4
+                rowAdd.on = false
             elseif t then
                 t[k] = nil
                 if next(t) == nil then UbermocUIDB.elements[e.key] = nil end
@@ -2267,13 +2286,20 @@ local function buildEditor(parent, list)
         rows[k] = r
     end
 
+    rowAdd = newButton(rContent, "", 190, 0, 0, function(self) self.on = not self.on; setRowScroll(0); refresh() end)
+    rowAdd.step = RROW
+
     -- Scroll, copy and paste. Copy takes everything set on this element (situations
     -- and Always hide); Paste replaces the selected element's settings with it.
     local rowUp = newButton(rp, "Up", 74, 222, -452, nil)
     local rowDown = newButton(rp, "Down", 74, 300, -452, nil)
     H.holdRepeat(rowUp, function() setRowScroll(rScroll - RROW * 3) end)
     H.holdRepeat(rowDown, function() setRowScroll(rScroll + RROW * 3) end)
-    if rMax == 0 then rowUp:Hide(); rowDown:Hide() end
+    rowAdd.fit = function(n)      -- how many rows there are now: Up and Down are only for a list that does not fit
+        rMax = math.max(0, (n - RVIS) * RROW)
+        rowUp:SetEnabled(rMax > 0); rowDown:SetEnabled(rMax > 0)
+        if rScroll > rMax then setRowScroll(rMax) end
+    end
     copyBtn = newButton(rp, "Copy", 70, 384, -452, function()
         local e = list[idx]
         local o = UbermocUIDB.elements[e.key]
@@ -2301,7 +2327,7 @@ local function buildEditor(parent, list)
     pickFS:SetWidth(400); pickFS:SetJustifyH("LEFT"); pickFS:SetWordWrap(true)
     pickFS:SetShown(idx == nil)
     if rightPane then rightPane:SetShown(idx ~= nil) end
-    local hint1 = newLabel(parent, "An element uses the first active situation (top wins) that it has a value for; Idle applies when none do.", 16, -436, "GameFontHighlightSmall")
+    local hint1 = newLabel(parent, "Gold: you have changed it. Grey: not on the screen right now.", 16, -436, "GameFontHighlightSmall")
     hint1:SetWidth(186); hint1:SetJustifyH("LEFT"); hint1:SetWordWrap(true)
     return refresh
 end
@@ -2359,13 +2385,13 @@ local category, nameplateSub, chatSub, timingSub, timingPanel
 local function buildPanel()
     panel = CreateFrame("Frame")
     panel.name = "Ubermoc UI"
-    newLabel(panel, "Ubermoc UI", 16, -16, "GameFontNormalHuge")
-    newLabel(panel, "Pick an element, then tick the situations where it should fade. Changes apply live.", 16, -42, "GameFontHighlightSmall")
+    newLabel(panel, "Fading", 16, -16, "GameFontNormalHuge")
+    newLabel(panel, "Pick a part of the screen, then add the situations it should fade in. Changes apply live.", 16, -42, "GameFontHighlightSmall")
 
     local enableCB = newCheck(panel, "Enabled", 16, -62, function(v) UbermocUIDB.enabled = v; evaluate() end)
 
     local refreshEditor = buildEditor(panel, MAIN_LIST)
-    local hint2 = newLabel(panel, "Controller: bind 'Reveal UI' in Key Bindings > AddOns, or use /ubermoc reveal in a macro. /ubermoc help lists commands.", 16, -486, "GameFontHighlightSmall")
+    local hint2 = newLabel(panel, "Bind 'Reveal UI' (Buttons page) to bring it all back for a moment.", 16, -486, "GameFontHighlightSmall")
     hint2:SetWidth(186); hint2:SetJustifyH("LEFT"); hint2:SetWordWrap(true)
 
     refreshPanel = function()
@@ -2430,9 +2456,9 @@ function UbermocUIAPI.titleCase(str)
 end
 UbermocUIAPI.NAV = {
     { "Controller", { "controller", "rings", "interact", "aim" } },
-    { "Interface", { "nameplates", "gameopts", "chat", "mm", "unitframes", "combo", "textures", "toolbar", "abar", "npc", "misc", "dark" } },
-    { "Minimal UI", { "fading" } },
-    { "Tools", { "debug" } },
+    { "Screen", { "unitframes", "nameplates", "abar", "mm", "combo", "toolbar", "chat", "fading" } },
+    { "Look", { "textures", "npc", "dark" } },
+    { "Tools", { "gameopts", "misc", "debug" } },
 }
 
 -- Settings pages that are only built the first time the settings window opens (or frames are unlocked):

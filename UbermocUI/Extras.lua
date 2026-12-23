@@ -1900,6 +1900,11 @@ local function collect()
         scan(keyboard, out, 0)
         return out, 1
     end
+    if API.padPicker and API.padPicker:IsVisible() then      -- the list of actions on the Buttons page
+        scan(API.padPicker, out, 0)
+        if #out > 0 then return out, 1 end
+        out = {}
+    end
     if itemMenu and itemMenu:IsShown() then
         scan(itemMenu, out, 0)
         return out, 1
@@ -2143,7 +2148,7 @@ local function tabsFor(n)
             end
         end
         table.sort(gy, function(a, b) return a.y < b.y end)
-        local g = gy[1] and gy[1].g
+        local g = n.ubTab or (gy[1] and gy[1].g)      -- (on a tab: that tab's own strip)
         if g then
             local list, sel = {}, nil
             for _, b in ipairs(g) do
@@ -2551,6 +2556,7 @@ local function closeTop()
         end
         return
     end
+    if API.padPicker and API.padPicker:IsVisible() then API.padPicker:Hide(); return end
     if itemMenu and itemMenu:IsShown() then
         itemMenu:Hide()
         if cursor.menuFrom then focus(cursor.menuFrom) end
@@ -3332,8 +3338,8 @@ function API.pointerHintText(sep)
         end
         return default
     end
-    local function key(k) return "|cffffd100[" .. lab(k) .. "]|r" end
-    local parts = { "|cffffd100[D-pad]|r Move" }
+    local function key(k) return API.padGlyph and API.padGlyph(k, 18) or ("|cffffd100[" .. lab(k) .. "]|r") end
+    local parts = { "|cffffd100D-pad|r Move" }
     parts[#parts + 1] = key(bound("UBERMOCUI_CURSORCLICK", "PAD1")) .. " Click"
     parts[#parts + 1] = key(bound("UBERMOCUI_CURSORRIGHT", "PAD3")) .. " Right-click"
     parts[#parts + 1] = key(bound("UBERMOCUI_CURSORMENU", "PAD4")) .. " Menu"
@@ -3777,7 +3783,7 @@ local function updateConfirm()
             confirmHint.text = confirmHint:CreateFontString(nil, "OVERLAY", "GameFontNormal")
             confirmHint.text:SetPoint("CENTER")
         end
-        local function lab(k) return (API.padLabel and API.padLabel(k, true)) or k end
+        local function lab(k) return (API.padGlyph and API.padGlyph(k, 20)) or k end
         confirmHint.text:SetText("|cff00ff00" .. lab("PAD1") .. "|r |cffffd100Accept|r      |cffff6060" .. lab("PAD2") .. "|r |cffffd100Decline|r")
         confirmHint:SetWidth(confirmHint.text:GetStringWidth() + 24)
         confirmHint:ClearAllPoints()
@@ -4195,14 +4201,13 @@ do
     local tags = {}
     local function keyWord()
         local k = GetBindingKey and GetBindingKey("UBERMOCUI_CURSORMENU")
-        if k and API.padLabel then return API.padLabel(k, true) end
-        return "Y"
+        return API.padGlyph and API.padGlyph(k and (k:match("([^-]+)$") or k) or "PAD4", 18) or "Y"
     end
     local function paint(f)
         local t = tags[f]
         if not t then return end
         if gamepadOn() and DB and DB.cursor and DB.cursor.on and DB.cursor.hint ~= false then
-            t.text:SetText("[" .. keyWord() .. "] Options")
+            t.text:SetText(keyWord() .. " Options")
             t:Show()
         else
             t:Hide()
@@ -4373,7 +4378,7 @@ local function buildInteractPage()
     scroll:SetPoint("TOPLEFT", 8, -8)
     scroll:SetPoint("BOTTOMRIGHT", -30, 44)
     local p = CreateFrame("Frame", nil, scroll)
-    p:SetSize(580, 920)
+    p:SetSize(580, 1010)
     scroll:SetScrollChild(p)
     API.newLabel(p, "Interact", 16, -16, "GameFontNormalHuge")
     API.newLabel(p, "Interact key", 16, -50, "GameFontNormalLarge")
@@ -4417,8 +4422,14 @@ local function buildInteractPage()
     n2:SetWidth(540); n2:SetJustifyH("LEFT"); n2:SetWordWrap(true)
     local delCB = API.newCheck(p, "Fill in DELETE for me when deleting a good item with a controller", 16, -768, function(v) DB.autoDelete = v end)
     local stickCB = API.padOption and API.padOption("cursor", p, 16, -806, 540)
+    local engCB = API.newCheck(p, "Use the drawn pointer in the game's own windows too", 16, -894, function(v) API.padCursor.Command("engine " .. (v and "pointer" or "game")) end)
+    local en = API.newLabel(p, "Off: bags, the map, the spellbook and the game's other windows move the game's own cursor. On: they get the same drawn pointer as this window.", 48, -924, "GameFontHighlightSmall")
+    en:SetWidth(500); en:SetJustifyH("LEFT"); en:SetWordWrap(true)
+    local closeCB = API.newCheck(p, "Close windows when a fight starts", 16, -964, function(v) API.padCursor.Command("combat " .. (v and "on" or "off")) end)
     panel:SetScript("OnShow", function()
         if stickCB then stickCB:refreshOption() end
+        engCB:SetChecked(not API.padCursor.engineChosen())
+        closeCB:SetChecked(API.padCursor.closeOnCombat())
         delCB:SetChecked(DB.autoDelete ~= false)
         local ok, v = pcall(GetCVar, "softTargetInteract")
         on:SetChecked(ok and tonumber(v) == anyFlag)

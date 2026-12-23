@@ -2190,7 +2190,7 @@ local function unitPage(t)
         end
         F.panel:SetShown(st == "float")
         gameNote:SetShown(st == "game")
-        local line = st == "halo" and DESC.halo or (st == "float" and "The floating style: a small flat frame with bars, text and auras. Its design is set on this tab. Fade it from Fading > Rules > Floating frames (Ubermoc UI)." or DESC.game)
+        local line = st == "halo" and DESC.halo or (st == "float" and "The floating style: a small flat frame with bars, text and auras. Its design is set on this tab. Fade it from Fading > Rules > Floating frames." or DESC.game)
         U.line:SetText(line)
     end
     U.line = U:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")

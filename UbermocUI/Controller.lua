@@ -162,6 +162,19 @@ local function padLabel(key, short)
     return L[key] or key
 end
 
+-- The game's own picture of a controller button, as text that can go in any label (its KEY_PAD... strings, SetGamepadBindingStrings in
+-- SharedConstants.lua: _LTR letters, _SHP shapes, _REV reversed letters), in the style of the controller in use. No picture: its name in brackets.
+local STYLE = { xbox = "_LTR", steam = "_LTR", ps5 = "_SHP", ps3 = "_SHP", switch = "_REV" }
+local function padGlyph(key, size)
+    local g = _G["KEY_" .. key .. (STYLE[activeSet()] or "")] or _G["KEY_" .. key]
+    if type(g) == "string" and g:find("|A:", 1, true) then
+        if size then g = g:gsub("|A:([^:|]+):%d+:%d+", "|A:%1:" .. size .. ":" .. size) end
+        return g
+    end
+    return "|cffffd100[" .. padLabel(key, true) .. "]|r"
+end
+API.padGlyph = padGlyph
+
 ----------------------------------------------------------------------
 -- Gamepad on at load
 ----------------------------------------------------------------------
@@ -430,7 +443,7 @@ local function slotName(cmd)
         name = name or "Something"
     end
     if name then return name end
-    return "|cff888888Empty slot (" .. (BAR_TITLES[bar] or "bar") .. " " .. i .. ")|r"
+    return "|cff888888Empty: " .. ((BAR_TITLES[bar] or "bar"):gsub(" bar$", "")) .. " " .. i .. "|r"
 end
 
 local function actionName(cmd)
@@ -449,6 +462,8 @@ local function actionName(cmd)
         if n then return "Action bar button " .. n end
         n = frame and frame:match("^MultiBar(%w+)Button(%d+)$")
         if n then return "Action bar button " .. frame:match("Button(%d+)$") end
+        local ring = frame and frame:match("^UbermocRing(%w+)Toggle$")
+        if ring then return ({ Pet = "Pet ring", Util = "Utility ring", Menu = "Menu ring", CMicro = "Menu wheel", CBag = "Bags wheel" })[ring] or "Ring" end
         return "Button: " .. (frame or what)
     end
     return _G["BINDING_NAME_" .. cmd] or (GetBindingName and GetBindingName(cmd)) or cmd
@@ -716,7 +731,63 @@ local function rebuilt()
     return not g or UbermocUIDB.layoutV9[g], g
 end
 
+-- What a rebuild is about to replace: every controller bind on every combination of held buttons, the interact and jump keys, and which buttons
+-- are Shift, Ctrl and Alt. Kept for each character, so Undo still works after a reload.
+local function snapshotBinds()
+    local snap = { keys = {}, cvars = {} }
+    local function add(k) local a = GetBindingAction(k); snap.keys[k] = (a and a ~= "") and a or false end
+    for mask = 0, 7 do
+        local pre = (mask % 2 == 1 and "ALT-" or "") .. (math.floor(mask / 2) % 2 == 1 and "CTRL-" or "") .. (mask >= 4 and "SHIFT-" or "")
+        for key in pairs(SETS.xbox.labels) do add(pre .. key) end
+        for _, k in ipairs({ "F6", "SPACE" }) do add(pre .. k) end
+    end
+    for i = 1, GetNumBindings() do
+        local t = { GetBinding(i) }
+        for j = 3, #t do if type(t[j]) == "string" and (isPadKey(t[j]) or t[1] == "INTERACTTARGET") then snap.keys[t[j]] = t[1] end end
+    end
+    for _, e in ipairs(EMU) do
+        local ok, v = pcall(GetCVar, e[1])
+        if ok and v ~= nil then snap.cvars[e[1]] = v end
+    end
+    return snap
+end
+local function sameBinds(a, b)
+    for k, v in pairs(a.keys) do if (b.keys[k] or false) ~= v then return false end end
+    for k, v in pairs(b.keys) do if (a.keys[k] or false) ~= v then return false end end
+    for k, v in pairs(a.cvars) do if b.cvars[k] ~= v then return false end end
+    return true
+end
+function API.canUndoRebuild()
+    local g = UnitGUID and UnitGUID("player")
+    return g and UbermocUIDB and UbermocUIDB.bindUndo and UbermocUIDB.bindUndo[g] and true or false
+end
+function API.undoRebuild()
+    if InCombatLockdown() then say("Bindings cannot be changed in combat."); return false end
+    if not API.canUndoRebuild() then return false end
+    local g = UnitGUID("player")
+    local snap = UbermocUIDB.bindUndo[g]
+    clearPadBinds()
+    for k, cmd in pairs(snap.keys) do if cmd then SetBinding(k, cmd) else SetBinding(k) end end
+    for c, v in pairs(snap.cvars) do pcall(SetCVar, c, v) end
+    saveBinds()
+    UbermocUIDB.bindUndo[g] = nil
+    return true
+end
+
+local rebuildNow
 local function rebuild(steam)
+    if InCombatLockdown() then say("Controller binds can't be set in combat."); return false end
+    local before = snapshotBinds()
+    if not rebuildNow(steam) then return false end
+    local g = UnitGUID and UnitGUID("player")
+    if g and not sameBinds(before, snapshotBinds()) then      -- a second press keeps the first
+        UbermocUIDB.bindUndo = UbermocUIDB.bindUndo or {}
+        UbermocUIDB.bindUndo[g] = before
+    end
+    return true
+end
+API.rebuildBinds = rebuild      -- for the tests
+rebuildNow = function(steam)
     if not (steam and applySteamDefaults() or not steam and applyStandardDefaults()) then return false end
     local _, g = rebuilt()
     if g then UbermocUIDB.layoutV9[g] = true end
@@ -728,7 +799,7 @@ autoSteam = function()
     if InCombatLockdown() or not detectedReal or rebuilt() then return end
     local steam = detectedReal == "steam" or activeSet() == "steam"
     if rebuild(steam) then
-        say((steam and "Steam Controller" or "Controller") .. ": old binds removed and the new layout set. Change anything on Controller > Buttons.")
+        say((steam and "Steam Controller" or "Controller") .. ": old binds removed and the new layout set. Change anything on Controller > Buttons; Undo last rebuild (Setup tab) brings the old ones back.")
     end
 end
 
@@ -743,7 +814,7 @@ local refreshAll
 API.refreshController = function() if panel:IsShown() and refreshAll then refreshAll() end end
 
 local selected = "PAD1"
-local popOpen = false
+local layer = ""            -- which held buttons the page shows: a prefix such as "SHIFT-", "" for nothing held
 
 local function build()
     API.newLabel(panel, "Buttons", 16, -16, "GameFontNormalHuge")
@@ -751,92 +822,75 @@ local function build()
     scroll:SetPoint("TOPLEFT", 8, -52)
     scroll:SetPoint("BOTTOMRIGHT", -30, 44)
     local sc = CreateFrame("Frame", nil, scroll)
-    sc:SetSize(560, 1354)
+    sc:SetSize(716, 1354)
     scroll:SetScrollChild(sc)
 
-    -- Header: what is plugged in and which layout is drawn
-    local found = API.newLabel(sc, "", 8, -4, "GameFontHighlight")
-    found:SetWidth(540); found:SetJustifyH("LEFT")
-    API.newLabel(sc, "Layout shown", 8, -38)
-    local layoutList = { { "auto", "Automatic" } }
-    for _, id in ipairs(SET_ORDER) do layoutList[#layoutList + 1] = { id, SETS[id].name } end
-    local layoutBtn = API.cycler(sc, 150, -34, 124, function()
-        layoutList[1][2] = "Auto: " .. ((detected and SETS[detected] and SETS[detected].name) or "?")
-        return layoutList
-    end, function() return DB().layout or "auto" end, function(v) DB().layout = v; refreshAll() end)
-    local rebuildBtn
-    rebuildBtn = API.newButton(sc, "Rebuild binds", 140, 200, -102, function()
-        local steam = activeSet() == "steam"
-        if not rebuildBtn.armed then
-            rebuildBtn.armed = true
-            rebuildBtn:SetText("Click again")
-            C_Timer.After(4, function() rebuildBtn.armed = false; rebuildBtn:SetText("Rebuild binds") end)
-            return
-        end
-        rebuildBtn.armed = false
-        rebuildBtn:SetText("Rebuild binds")
-        if rebuild(steam) then say("Controller binds rebuilt."); refreshAll() end
-    end)
-    API.newButton(sc, "Sticks: walk, run, camera", 170, 382, -34, function()
-        applyStickDefaults()
-        say("Left stick walks and runs in any direction, right stick turns the camera.")
-    end)
-    -- Button test: shows exactly what the game receives for each press (with any modifier held) and what that
-    -- is bound to, so a wrong bind and a controller that sends something else can be told apart.
-    API.newButton(sc, "Test my buttons", 140, 200, -68, function()
-        if API.openButtonTest then API.openButtonTest() end
-    end)
-    API.newButton(sc, "Clean up doubled binds", 170, 348, -68, function()
-        if InCombatLockdown() then say("Not in combat."); return end
-        API.tidyBinds()
-        if refreshAll then pcall(refreshAll) end
-    end)
-    local autoCB = API.newCheck(sc, "Gamepad on at load", 8, -70, function(v)
-        DB().auto = v
-        if v then enablePad() end
-    end)
-
-    -- Controller picture ---------------------------------------------------------------------------
-    -- The controller is drawn; a dot sits on every button, and a label with its action is joined to the
-    -- dot by a line. Click a dot or a label to pick that button.
-    local tip = CreateFrame("Frame", nil, sc)
-    tip:SetPoint("TOPLEFT", 8, -138)
-    tip:SetSize(540, 72)
-    local tipBg = tip:CreateTexture(nil, "BACKGROUND")
-    tipBg:SetAllPoints()
-    tipBg:SetColorTexture(API.accent[1], API.accent[2], API.accent[3], 0.14)
-    local tipEdge = tip:CreateTexture(nil, "BORDER")
-    tipEdge:SetPoint("TOPLEFT"); tipEdge:SetPoint("BOTTOMLEFT"); tipEdge:SetWidth(3)
-    tipEdge:SetColorTexture(API.accent[1], API.accent[2], API.accent[3], 1)
-    local tipText = tip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    tipText:SetPoint("TOPLEFT", 12, -6); tipText:SetPoint("BOTTOMRIGHT", -8, 6)
-    tipText:SetJustifyH("LEFT"); tipText:SetJustifyV("MIDDLE"); tipText:SetWordWrap(true)
-    tipText:SetText("|cffffd100Steam back buttons:|r Steam's default input does not pass L4, L5, R4 and R5 to WoW. In Steam's controller settings for WoW set R4 = Left Shift, R5 = Left Ctrl, L4 = F6 and L5 = Space. Start WoW from Steam (as a non-Steam game).")
-    tip:Hide()
-    local top = -220
-    local STAGE_H = 330
-    local ART_W, ART_H = 340, 170
-    local ARTS = ART_W / 512
-    local artX = (540 - ART_W) / 2
-    local artY = top - (STAGE_H - ART_H) / 2
-    local art = sc:CreateTexture(nil, "ARTWORK")
-    art:SetSize(ART_W, ART_H)
-    art:SetPoint("TOPLEFT", artX, artY)
-    local PILL_W, PILL_H = 118, 34
-    local dots, pills = {}, {}
-    -- The dots, labels and lines are made later (the first time the page shows). They live in one box, made now, so the
-    -- tabs can hide them together with the Layout tab.
+    -- Buttons: the row at the top is what you hold; the picture and its labels show what every button does then --------------
+    -- All of it lives in one box, made now, so the tabs hide it together: a refresh while another tab is open shows and hides parts of it.
     local stageBox = CreateFrame("Frame", nil, sc)
     stageBox:SetPoint("TOPLEFT", sc, "TOPLEFT", 0, 0)
-    stageBox:SetSize(560, 40)
+    stageBox:SetSize(716, 40)
+    local layerBtns = {}
+    local function layerButton(i)
+        local b = layerBtns[i]
+        if b then return b end
+        b = CreateFrame("Button", nil, stageBox)
+        API.flatButton(b)
+        b:SetSize(110, 30)
+        b.ubTab = layerBtns      -- the bumpers go through these
+        b.SetSelected = function(self, on)
+            self.ubSel = on
+            local A = API.accent
+            if on then self.flatRim:SetColorTexture(A[1], A[2], A[3], 1); self.flatBg:SetColorTexture(A[1] * 0.35, A[2] * 0.35, A[3] * 0.35, 1)
+            else self.flatRim:SetColorTexture(0.27, 0.30, 0.38, 1); self.flatBg:SetColorTexture(0.12, 0.14, 0.19, 1) end
+        end
+        b:SetScript("OnClick", function(self) layer = self.prefix; refreshAll() end)
+        layerBtns[i] = b
+        return b
+    end
+    local function layoutLayers()
+        local list = API.padLayers()
+        local known, x = false, 8
+        for _, l in ipairs(list) do if l.prefix == layer then known = true end end
+        if not known then layer = "" end
+        local many = #list > 4
+        for i, l in ipairs(list) do
+            local b = layerButton(i)
+            b.prefix = l.prefix
+            local pics = {}
+            for _, k in ipairs(l.keys) do pics[#pics + 1] = padGlyph(k, 20) end
+            b:SetText(l.n == 0 and (many and "None" or "Nothing held") or ((many and "" or "Hold ") .. table.concat(pics, " ")))
+            local w = many and 84 or (l.n == 0 and 124 or 76 + 30 * l.n)
+            b:SetWidth(w)
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", sc, "TOPLEFT", x, -2)
+            x = x + w + 6
+            b:SetSelected(l.prefix == layer)
+            b:Show()
+        end
+        for i = #list + 1, #layerBtns do layerBtns[i]:Hide() end
+    end
+    -- A dot sits on every button of the drawn controller, and a label with its action is joined to the dot by a line.
+    local top = -40
+    local STAGE_H = 372
+    local ART_W, ART_H = 292, 146
+    local ARTS = ART_W / 512
+    local artX = (716 - ART_W) / 2
+    local artY = top - 70
+    local art = stageBox:CreateTexture(nil, "BORDER")
+    art:SetSize(ART_W, ART_H)
+    art:SetPoint("TOPLEFT", artX, artY)
+    local PILL_W, PILL_H = 192, 32
+    local dots, pills = {}, {}
     -- The triggers sit behind the shoulder buttons, so the pictures get a bump drawn above each one.
     local trigTex = {}
     for i = 1, 2 do
-        local t = sc:CreateTexture(nil, "ARTWORK", nil, -2)
+        local t = stageBox:CreateTexture(nil, "BACKGROUND")
         t:SetTexture("Interface\\AddOns\\UbermocUI\\Media\\pad_trigger.tga")
         t:SetSize(60 * ARTS, 30 * ARTS)
         trigTex[i] = t
     end
+    local picker, pressed
     local function getDot(key)
         local d = dots[key]
         if d then return d end
@@ -855,7 +909,7 @@ local function build()
         d.ring:SetSize(19, 19)
         d.ring:SetPoint("CENTER")
         d.ring:SetVertexColor(1, 0.82, 0)
-        d:SetScript("OnClick", function() selected = key; popOpen = true; refreshAll(); if API.cursorSnapInto and API.padEditorPop then API.cursorSnapInto(API.padEditorPop) end end)
+        d:SetScript("OnClick", function() pressed(key) end)
         d:SetScript("OnEnter", function(self)
             if GameTooltip then
                 GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -873,14 +927,16 @@ local function build()
         p = CreateFrame("Button", nil, stageBox)
         p:SetSize(PILL_W, PILL_H)
         API.flatButton(p)
-        p.name = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        p.name:SetPoint("TOP", 0, -4)
-        p.name:SetWidth(PILL_W - 8)
-        p.act = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        p.act:SetPoint("BOTTOM", 0, 4)
-        p.act:SetWidth(PILL_W - 8)
+        p.name = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        p.name:SetPoint("LEFT", 6, 0)
+        p.name:SetWidth(34)
+        p.name:SetJustifyH("CENTER")
+        p.act = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        p.act:SetPoint("LEFT", 44, 0)
+        p.act:SetWidth(PILL_W - 50)
+        p.act:SetJustifyH("LEFT")
         p.act:SetWordWrap(false)
-        p.sel = p:CreateTexture(nil, "OVERLAY")
+        p.sel = p:CreateTexture(nil, "BORDER")
         p.sel:SetAllPoints()
         p.sel:SetColorTexture(API.accent[1], API.accent[2], API.accent[3], 0.28)
         p.line = stageBox:CreateLine(nil, "ARTWORK")
@@ -889,7 +945,19 @@ local function build()
         p.line2 = stageBox:CreateLine(nil, "ARTWORK")
         p.line2:SetThickness(1.5)
         p.line2:SetColorTexture(0.42, 0.5, 0.7, 0.75)
-        p:SetScript("OnClick", function() selected = key; popOpen = true; refreshAll(); if API.cursorSnapInto and API.padEditorPop then API.cursorSnapInto(API.padEditorPop) end end)
+        p:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        p:SetScript("OnClick", function(_, btn)
+            if btn == "RightButton" then selected = key; if not p.held and bind(layer .. key, nil) then refreshAll() end      -- X clears it
+            else pressed(key) end
+        end)
+        p:SetScript("OnEnter", function(self)
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(padLabel(key))
+            GameTooltip:AddLine(self.held and "Held for the other layers in the row at the top." or (tostring(self.act:GetText()) .. "|n|nA changes it, X clears it."), 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        p:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
         pills[key] = p
         return p
     end
@@ -917,8 +985,8 @@ local function build()
             for _, e in ipairs(EMU) do if emulatorOf(e[2]) == key then emuMod = e[3] end end
             -- The button WoW uses as Escape (its "emulate Escape" setting) is shown as such.
             local okE, escKey = pcall(GetCVar, "GamePadEmulateEsc")
-            if not emuMod and okE and escKey == key then emuMod = "Escape" end
-            local act = actionOf(key)
+            if not emuMod and okE and escKey == key and layer == "" and (actionOf(key) or "") == "" then emuMod = "Escape" end
+            local act = actionOf(layer .. key)
             local bound = act and act ~= ""
             local col = emuMod and { 0.45, 0.62, 1 } or (bound and { API.accent[1], API.accent[2], API.accent[3] }) or { 0.5, 0.54, 0.64 }
             d.core:SetVertexColor(col[1], col[2], col[3])
@@ -926,8 +994,8 @@ local function build()
             d.halo:SetAlpha((bound or emuMod) and 0.4 or 0.12)
             d.ring:SetShown(key == selected)
             d:Show()
-            -- The triggers always get a label, so they can be seen and picked even with nothing bound.
-            if bound or emuMod or key == selected or key == "PADLTRIGGER" or key == "PADRTRIGGER" then
+            -- every button has a label, also with nothing on it; the system and share buttons only when they do something
+            if bound or emuMod or key == selected or (key ~= "PADSYSTEM" and key ~= "PADSOCIAL") then
                 local list = (pt[1] < 256) and left or right
                 list[#list + 1] = { key = key, x = pt[1], y = pt[2], act = act, emu = emuMod, bound = bound }
             end
@@ -935,14 +1003,17 @@ local function build()
         local function place(list, isLeft)
             table.sort(list, function(a, b) if a.y ~= b.y then return a.y < b.y end return a.x < b.x end)
             local n = #list
-            local spacing = math.min(PILL_H + 6, (STAGE_H - 10) / math.max(n, 1))
+            local spacing = math.min(PILL_H + 5, STAGE_H / math.max(n, 1))
             for i, e in ipairs(list) do
                 local p = getPill(e.key)
-                local cy = top - STAGE_H / 2 - (i - (n + 1) / 2) * spacing
+                local cy = top - spacing / 2 - (i - 1) * spacing
+                p:SetHeight(math.min(PILL_H, spacing - 2))
+                p.held = e.emu and e.emu ~= "Escape"
+                p.leftSide = isLeft
                 p:ClearAllPoints()
-                p:SetPoint("CENTER", sc, "TOPLEFT", isLeft and (PILL_W / 2) or (540 - PILL_W / 2), cy)
-                p.name:SetText(padLabel(e.key, true))
-                p.act:SetText(e.emu == "Escape" and "|cff9fb4ffEscape|r" or e.emu and "|cff9fb4ffmodifier|r" or (e.bound and actionName(e.act) or "|cff888888Nothing|r"))
+                p:SetPoint("CENTER", sc, "TOPLEFT", isLeft and (8 + PILL_W / 2) or (708 - PILL_W / 2), cy)
+                p.name:SetText(padGlyph(e.key, 24))
+                p.act:SetText(e.emu == "Escape" and "|cff9fb4ffEscape|r" or e.emu and "|cff9fb4ffHeld for more|r" or (e.bound and actionName(e.act) or "|cff888888Nothing|r"))
                 p.sel:SetShown(e.key == selected)
                 p:Show()
                 -- flat out of the label, then straight to the dot
@@ -960,59 +1031,17 @@ local function build()
         place(left, true)
         place(right, false)
     end
-    local note = API.newLabel(sc, "Click a dot or a label to change what that button does. Lit dots already do something. Left stick: walk (light push) or run (push further). Right stick: camera.", 8, top - STAGE_H - 4, "GameFontHighlightSmall")
-    note:SetWidth(540); note:SetJustifyH("LEFT")
-
-    -- Editor for the selected button: a pop-up beside the button's label on the picture, with a
-    -- row for the button on its own and one for each modifier layer.
-    local POP_W = 470
-    local pop = CreateFrame("Frame", nil, panel)
-    pop:SetSize(POP_W, 200)
-    pop:SetFrameStrata("DIALOG")
-    pop:SetFrameLevel(5)
-    pop:SetClampedToScreen(true)
-    pop:EnableMouse(true)
-    pop:Hide()
-    API.padEditorPop = pop   -- (the controller buttons above are made first, so they reach it through the API)
-    do
-        local rim = pop:CreateTexture(nil, "BACKGROUND", nil, -2)
-        rim:SetPoint("TOPLEFT", -2, 2); rim:SetPoint("BOTTOMRIGHT", 2, -2)
-        rim:SetColorTexture(API.accent[1], API.accent[2], API.accent[3], 0.9)
-        local bgp = pop:CreateTexture(nil, "BACKGROUND", nil, -1)
-        bgp:SetAllPoints(); bgp:SetColorTexture(0.07, 0.08, 0.11, 0.98)
-    end
-    local edTitle = API.newLabel(pop, "", 12, -10, "GameFontNormalLarge")
-    API.newButton(pop, "X", 30, POP_W - 38, -6, function() popOpen = false; pop:Hide(); refreshAll() end)
-    local edNote = API.newLabel(pop, "", 12, -36, "GameFontHighlightSmall")
-    edNote:SetWidth(POP_W - 24); edNote:SetJustifyH("LEFT"); edNote:SetWordWrap(true)
-    local rows = {}
-    local picker
-    for i = 1, 8 do
-        local r = {}
-        local y = -64 - (i - 1) * 36
-        r.label = API.newLabel(pop, "", 12, y - 4)
-        r.label:SetWidth(140); r.label:SetJustifyH("LEFT"); r.label:SetWordWrap(false)
-        r.act = API.newLabel(pop, "", 156, y - 4, "GameFontHighlight")
-        r.act:SetWidth(170); r.act:SetJustifyH("LEFT"); r.act:SetWordWrap(false)
-        r.change = API.newButton(pop, "Change", 70, 330, y, function() if picker and r.combo then picker.open(r.combo) end end)
-        r.clear = API.newButton(pop, "Clear", 56, 404, y, function()
-            if r.combo and bind(r.combo, nil) then refreshAll() end
-        end)
-        rows[i] = r
-    end
-    pop:SetScript("OnHide", function() popOpen = false end)
-    panel:HookScript("OnHide", function() pop:Hide() end)
-    local function placePop(n)
-        pop:SetHeight(64 + n * 36 + 6)
-        local p = pills[selected]
-        local anchorF = (p and p:IsShown()) and p or dots[selected]
-        if not anchorF then pop:Hide(); return end
-        pop:ClearAllPoints()
-        local _, _, _, ax = anchorF:GetPoint(1)
-        local onLeft = p and p:IsShown() and type(ax) == "number" and ax < 270
-        if onLeft then pop:SetPoint("TOPLEFT", anchorF, "TOPRIGHT", 8, 0)
-        else pop:SetPoint("TOPRIGHT", anchorF, "TOPLEFT", -8, 0) end
-        pop:Show()
+    local note = API.newLabel(stageBox, "A changes a button, X clears it.|n|nThe row at the top is what you hold: the bumpers go through it.", 0, 0, "GameFontHighlightSmall")
+    note:ClearAllPoints()
+    note:SetPoint("BOTTOM", sc, "TOPLEFT", 358, top - STAGE_H + 4)
+    note:SetWidth(200); note:SetJustifyH("CENTER"); note:SetWordWrap(true); note:SetTextColor(0.7, 0.74, 0.82)
+    pressed = function(key)
+        selected = key
+        local p = pills[key]
+        if p and p.held then say(padLabel(key) .. " is held for the other layers: choose one in the row at the top."); refreshAll(); return end
+        refreshAll()
+        picker.open(layer .. key)
+        if API.cursorSnapInto and picker:IsShown() then API.cursorSnapInto(picker) end
     end
 
     -- By bar ---------------------------------------------------------------------------------
@@ -1047,7 +1076,73 @@ local function build()
         end)
         barRows[i] = r
     end
+    -- Setup: which controller, and the binds as a whole ------------------------------------------------------
     local ry = by - 84 - 12 * 34 - 16
+    API.newLabel(sc, "Controller", 8, ry, "GameFontNormalLarge")
+    local found = API.newLabel(sc, "", 8, ry - 34, "GameFontHighlight")
+    found:SetWidth(690); found:SetJustifyH("LEFT"); found:SetWordWrap(false)
+    API.newLabel(sc, "Pictures and names", 8, ry - 66)
+    local layoutList = { { "auto", "Automatic" } }
+    for _, id in ipairs(SET_ORDER) do layoutList[#layoutList + 1] = { id, SETS[id].name } end
+    local layoutBtn = API.cycler(sc, 170, ry - 62, 210, function()
+        layoutList[1][2] = "Auto: " .. ((detected and SETS[detected] and SETS[detected].name) or "?")
+        return layoutList
+    end, function() return DB().layout or "auto" end, function(v) DB().layout = v; refreshAll() end)
+    local autoCB = API.newCheck(sc, "Gamepad on at load", 8, ry - 98, function(v)
+        DB().auto = v
+        if v then enablePad() end
+    end)
+    API.newButton(sc, "Sticks: walk, run, camera", 200, 250, ry - 98, function()
+        applyStickDefaults()
+        say("Left stick walks and runs in any direction, right stick turns the camera.")
+    end)
+    -- Button test: shows exactly what the game receives for each press (with any modifier held) and what that
+    -- is bound to, so a wrong bind and a controller that sends something else can be told apart.
+    API.newButton(sc, "Test my buttons", 160, 460, ry - 98, function()
+        if API.openButtonTest then API.openButtonTest() end
+    end)
+    local tipBox = CreateFrame("Frame", nil, sc)     -- (in a box of its own: a refresh shows and hides the tip whatever tab is open)
+    tipBox:SetPoint("TOPLEFT", 8, ry - 140)
+    tipBox:SetSize(690, 56)
+    local tip = CreateFrame("Frame", nil, tipBox)
+    tip:SetAllPoints()
+    local tipBg = tip:CreateTexture(nil, "BACKGROUND")
+    tipBg:SetAllPoints()
+    tipBg:SetColorTexture(API.accent[1], API.accent[2], API.accent[3], 0.14)
+    local tipEdge = tip:CreateTexture(nil, "BORDER")
+    tipEdge:SetPoint("TOPLEFT"); tipEdge:SetPoint("BOTTOMLEFT"); tipEdge:SetWidth(3)
+    tipEdge:SetColorTexture(API.accent[1], API.accent[2], API.accent[3], 1)
+    local tipText = tip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    tipText:SetPoint("TOPLEFT", 12, -6); tipText:SetPoint("BOTTOMRIGHT", -8, 6)
+    tipText:SetJustifyH("LEFT"); tipText:SetJustifyV("MIDDLE"); tipText:SetWordWrap(true)
+    tipText:SetText("|cffffd100Steam back buttons:|r Steam's default input does not pass L4, L5, R4 and R5 to WoW. In Steam's controller settings for WoW set R4 = Left Shift, R5 = Left Ctrl, L4 = F6 and L5 = Space. Start WoW from Steam (as a non-Steam game).")
+    tip:Hide()
+    local bry = ry - 220
+    API.newLabel(sc, "All the binds", 8, bry, "GameFontNormalLarge")
+    local rebuildBtn, undoBtn
+    rebuildBtn = API.newButton(sc, "Rebuild binds", 160, 8, bry - 34, function()
+        local steam = activeSet() == "steam"
+        if not rebuildBtn.armed then
+            rebuildBtn.armed = true
+            rebuildBtn:SetText("Click again")
+            C_Timer.After(4, function() rebuildBtn.armed = false; rebuildBtn:SetText("Rebuild binds") end)
+            return
+        end
+        rebuildBtn.armed = false
+        rebuildBtn:SetText("Rebuild binds")
+        if rebuild(steam) then say("Controller binds rebuilt. Undo last rebuild brings the old ones back."); refreshAll() end
+    end)
+    undoBtn = API.newButton(sc, "Undo last rebuild", 170, 176, bry - 34, function()
+        if API.undoRebuild() then say("Your binds from before the rebuild are back."); refreshAll() end
+    end)
+    API.newButton(sc, "Clean up doubled binds", 200, 354, bry - 34, function()
+        if InCombatLockdown() then say("Not in combat."); return end
+        API.tidyBinds()
+        if refreshAll then pcall(refreshAll) end
+    end)
+    local rbn = API.newLabel(sc, "Rebuild removes every controller bind and sets this addon's layout for your controller.", 8, bry - 66, "GameFontHighlightSmall")
+    rbn:SetWidth(690); rbn:SetJustifyH("LEFT")
+    ry = bry - 98
     local resetBtn
     local armed
     resetBtn = API.newButton(sc, "Reset all key binds to Blizzard's defaults", 300, 8, ry, function()
@@ -1078,9 +1173,9 @@ local function build()
         say("Gamepad settings: " .. (#parts > 0 and table.concat(parts, ", ") or "none listed"))
     end)
     local rn = API.newLabel(sc, "This puts every key and button bind (keyboard too) back to the ones the game ships with, starting with the main action bar.", 8, ry - 34, "GameFontHighlightSmall")
-    rn:SetWidth(540); rn:SetJustifyH("LEFT"); rn:SetWordWrap(true)
+    rn:SetWidth(690); rn:SetJustifyH("LEFT"); rn:SetWordWrap(true)
     sc:SetHeight(-(ry - 60) + 8)
-    API.makeTabs(panel, scroll, sc, { { "Layout", 0 }, { "Binds by bar", by + 8 }, { "More", ry + 10 } }, -52)
+    API.makeTabs(panel, scroll, sc, { { "Buttons", 0 }, { "Binds by bar", by + 8 }, { "Setup", by - 84 - 12 * 34 - 6 } }, -52)
 
     -- Press-a-button dialog -------------------------------------------------------------------------
     -- A dimmed page with a centred dialog: what you are binding, live chips for the buttons you are
@@ -1203,7 +1298,7 @@ local function build()
         combat:RegisterEvent("PLAYER_REGEN_DISABLED")
         combat:SetScript("OnEvent", function()
             if cap:IsShown() or mode then pcall(closeDialog) end
-            if pop:IsShown() then popOpen = false; pop:Hide() end
+            if picker:IsShown() then picker:Hide() end
         end)
     end
     cap:SetScript("OnUpdate", function(self, dt)
@@ -1214,7 +1309,7 @@ local function build()
             dCancel:SetText("Cancel (" .. math.ceil(timeLeft) .. ")")
             waiting:SetAlpha(0.55 + 0.45 * math.sin(GetTime() * 4))
         else
-            dKeep:SetText("Keep it  [" .. padLabel("PAD2", true) .. "]  " .. math.ceil(timeLeft))
+            dKeep:SetText("Keep it  " .. padGlyph("PAD2", 20) .. "  " .. math.ceil(timeLeft))
         end
     end)
 
@@ -1236,7 +1331,7 @@ local function build()
             chips[1]:ClearAllPoints(); chips[1]:SetPoint("CENTER", dChipsHolder, "CENTER", 0, 0)
             chips[1].text:SetWidth(360); chips[1].text:SetWordWrap(false)
             if API.cursorSnapInto and cap:GetParent() ~= UIParent then API.cursorSnapInto(cap) end
-            dReplace:SetText("Replace  [" .. padLabel("PAD1", true) .. "]")
+            dReplace:SetText("Replace  " .. padGlyph("PAD1", 20))
             dReplace:SetScript("OnClick", function()
                 if InCombatLockdown() then
                     say("Bindings cannot be changed in combat.")
@@ -1330,10 +1425,15 @@ local function build()
     end)
 
     -- Action picker -------------------------------------------------------------------------------
-    -- Opens beside the button's pop-up. One list with collapsible sections: game panels, spells, mounts,
+    -- Opens over the side of the page the button is not on. One list with collapsible sections: game panels, spells, mounts,
     -- usable items, macros, then every action the game has a key binding for.
-    local PW, PH = 470, 470
+    local PW, PH = 380, 470
     picker = CreateFrame("Frame", nil, panel)
+    API.padPicker = picker      -- (while it is open the pointer stays in it, and B closes it, not the window)
+    panel:HookScript("OnHide", function() picker:Hide() end)
+    picker:SetScript("OnHide", function()
+        if pills[selected] and pills[selected]:IsVisible() and API.cursorSnapInto then API.cursorSnapInto(pills[selected]) end
+    end)
     picker:SetSize(PW, PH)
     picker:SetPoint("CENTER", 0, 0)
     picker:SetFrameStrata("DIALOG")
@@ -1576,6 +1676,9 @@ local function build()
                 end
             end
         end
+        if pcombo and (GetBindingAction(pcombo) or "") ~= "" then
+            add({ text = "Nothing (clear it)", click = function() picker:Hide(); if bind(pcombo, nil) then refreshAll() end end })
+        end
         section("_ubermoc", "Ubermoc UI", function()
             local out = {}
             for _, c in ipairs({ "UBERMOCUI_TOOLBAR", "UBERMOCUI_REVEAL_TOGGLE", "UBERMOCUI_CURSOR", "UBERMOCUI_MAPTOGGLE", "UBERMOCUI_TOGGLE" }) do
@@ -1603,17 +1706,13 @@ local function build()
     picker.open = function(combo)
         if InCombatLockdown() then say("Bindings cannot be changed in combat."); return end
         pcombo = combo
-        ptitle:SetText("Bind " .. keyWords(combo) .. " to...")
-        -- Right beside the button's pop-up when it is open, else in the middle.
+        ptitle:SetText("Change " .. (combo:gsub("^.*%-", "") == selected and padGlyph(selected, 22) or keyWords(combo)))
         picker:ClearAllPoints()
-        if pop and pop:IsShown() then
-            local pr = pop:GetRight()
-            local sw = UIParent:GetRight()
-            if pr and sw and pr + PW + 12 < sw then picker:SetPoint("TOPLEFT", pop, "TOPRIGHT", 10, 0)
-            else picker:SetPoint("TOPRIGHT", pop, "TOPLEFT", -10, 0) end
-        else
-            picker:SetPoint("CENTER", 0, 0)
-        end
+        local p = pills[selected]
+        local cx = p and p:IsShown() and p.leftSide
+        if cx == nil then picker:SetPoint("CENTER", 0, 0)
+        elseif cx then picker:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -12, -56)
+        else picker:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -56) end
         picker:Show()
         layoutPicker()
     end
@@ -1665,11 +1764,11 @@ local function build()
             if em then mods[em] = e[3] end
         end
         for _, prefix in ipairs(modRows(nil)) do
-            local words = {}
+            local words, keys = {}, {}
             for _, e in ipairs(EMU) do
-                if prefix:find(e[2], 1, true) then words[#words + 1] = padLabel(emulatorOf(e[2]), true) end
+                if prefix:find(e[2], 1, true) then words[#words + 1] = padLabel(emulatorOf(e[2]), true); table.insert(keys, 1, emulatorOf(e[2])) end
             end
-            out[#out + 1] = { prefix = prefix, label = #words == 0 and "None" or table.concat(words, " + "), n = #words }
+            out[#out + 1] = { prefix = prefix, label = #words == 0 and "None" or table.concat(words, " + "), n = #words, keys = keys }
         end
         return out, mods
     end
@@ -1683,36 +1782,9 @@ local function build()
         autoCB:SetChecked(d.auto and true or false)
         tip:SetShown(setId == "steam" and not hasPaddles)
 
+        undoBtn:SetEnabled(API.canUndoRebuild())
+        layoutLayers()
         layoutStage(setId)
-
-        -- editor
-        edTitle:SetText(padLabel(selected))
-        local list = modRows(selected)
-        if popOpen then placePop(math.min(#list, #rows)) else pop:Hide() end
-        edNote:SetText(#list > 1 and "Each row is what this button does while you hold the buttons named in the row."
-            or "Set Alt, Ctrl and Shift modifiers in WoW's Gamepad options to get more layers on every button.")
-        for i, r in ipairs(rows) do
-            local prefix = list[i]
-            if prefix then
-                r.combo = prefix .. selected
-                local words = {}
-                for _, e in ipairs(EMU) do
-                    if prefix:find(e[2], 1, true) then words[#words + 1] = padLabel(emulatorOf(e[2]), true) end
-                end
-                r.label:SetText(#words == 0 and "Pressed on its own" or ("Hold " .. table.concat(words, " + ")))
-                local act = actionOf(r.combo)
-                local okE, escKey = pcall(GetCVar, "GamePadEmulateEsc")
-                if prefix == "" and okE and escKey == selected and (act or "") == "" then
-                    r.act:SetText("|cff9fb4ffEscape (closes windows, then the game menu)|r")
-                else
-                    r.act:SetText((act and act ~= "") and actionName(act) or "|cff888888Nothing|r")
-                end
-                r.label:Show(); r.act:Show(); r.change:Show(); r.clear:Show()
-            else
-                r.label:Hide(); r.act:Hide(); r.change:Hide(); r.clear:Hide()
-            end
-        end
-
         -- by bar
         local bar = BARS[barIdx]
         barBtn.refresh()

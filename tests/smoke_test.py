@@ -124,6 +124,72 @@ for _, l in ipairs(SAID) do if l:find("failed") then BROKEN[#BROKEN + 1] = l end
 assert E("#BROKEN") == 0, E("table.concat(BROKEN, '\\n')")
 ok("every settings page opens (%d)" % E("#PAGES"))
 
+# The Buttons page: one held layer at a time, every button has a label, A picks an action, X clears it
+X("""
+__padname = "Steam Controller"
+GetBindingAction = function(k) return __calls.binds[k] or "" end
+SetBinding = function(k, a) __calls.binds[k] = a end
+UbermocUIDB.controller = UbermocUIDB.controller or {} UbermocUIDB.controller.layout = "steam"
+UbermocUIAPI.showPage("controller")
+function layerTo(p) for _, f in ipairs(__all) do if rawget(f, "prefix") == p and rawget(f, "ubTab") then f:Click() return true end end end
+function pills() local t = {} for _, f in ipairs(__all) do if rawget(f, "line2") and rawget(f, "act") and f:IsVisible() then t[#t + 1] = f end end return t end
+function pillWith(text) for _, p in ipairs(pills()) do if (p.act.text or ""):find(text, 1, true) then return p end end end
+PICKER = nil for _, f in ipairs(__all) do if rawget(f, "open") and f.kind == "Frame" and f.strata == "DIALOG" then PICKER = f end end
+__calls.binds = { PAD1 = "JUMP", ["SHIFT-PAD1"] = "TOGGLEWORLDMAP", PAD2 = "SOMETHING" }
+layerTo("")""")
+assert E("#pills()") >= 18 and E("pillWith('Jump') ~= nil and pillWith('TOGGLEWORLDMAP') == nil"), E("#pills()")
+X("SetCVar('GamePadEmulateShift', 'PADPADDLE1') layerTo('') layerTo('SHIFT-')")
+assert E("pillWith('Jump') == nil and pillWith('TOGGLEWORLDMAP') ~= nil and pillWith('Held for more') ~= nil")
+X("pillWith('TOGGLEWORLDMAP'):Click('LeftButton')"); assert E("PICKER ~= nil and PICKER:IsShown()")
+X("for _, f in ipairs(__all) do local t = f.kind == 'Button' and f:IsVisible() and (rawget(f, 'text') or f.fs) if type(t) == 'table' and t.text == 'Nothing (clear it)' then CLEAR = f end end CLEAR:Click()")
+assert E("__calls.binds['SHIFT-PAD1'] == nil and __calls.binds.PAD1 == 'JUMP' and not PICKER:IsShown()")
+X("layerTo('') pillWith('Jump'):Click('LeftButton') C_GamePad.IsEnabled = function() return true end local _, go = debug.getupvalue(UbermocUIAPI.cursorActivate, 1) ACT, WHY = go(true) UbermocUI_CursorBack()"); assert E('ACT'), E('WHY')
+assert E("not PICKER:IsShown() and UbermocUIAPI.win:IsShown()")
+X("layerTo('') pillWith('Jump'):Click('RightButton')"); assert E("__calls.binds.PAD1 == nil and not PICKER:IsShown()")
+ok("Buttons page: a layer at a time, A picks, X clears")
+
+# No label sits on another, and none runs off the page
+X("""CLASH = nil local P = pills()
+for i, a in ipairs(P) do local l, b, w, h = __rect(a)
+    for j = i + 1, #P do local l2, b2, w2, h2 = __rect(P[j]); if l < l2 + w2 and l2 < l + w and b < b2 + h2 and b2 < b + h then CLASH = i .. "/" .. j end end end""")
+assert E("CLASH") is None, E("CLASH")
+ok("Buttons page: the labels do not overlap")
+
+# A rebuild can be taken back, once, and a second rebuild does not lose the binds from before the first
+X("GetCVar = function(n) return __calls.cvars[n] or '0' end SetCVar = function(n, v) __calls.cvars[n] = v end")
+X("""__calls.binds = { PAD1 = "MYOWN", ["CTRL-PAD2"] = "MINETOO" } SetCVar("GamePadEmulateShift", "PADLTRIGGER")
+R1 = UbermocUIAPI.rebuildBinds(true) MID = __calls.binds.PAD1 CV = GetCVar("GamePadEmulateShift") UbermocUIAPI.rebuildBinds(true)
+CAN = UbermocUIAPI.canUndoRebuild() BACK = UbermocUIAPI.undoRebuild()""")
+assert E("R1 and CAN and BACK and MID ~= 'MYOWN' and CV ~= 'PADLTRIGGER'"), (E("R1"), E("CAN"), E("BACK"), E("MID"), E("CV"))
+assert E("__calls.binds.PAD1 == 'MYOWN' and __calls.binds['CTRL-PAD2'] == 'MINETOO' and GetCVar('GamePadEmulateShift') == 'PADLTRIGGER' and not UbermocUIAPI.canUndoRebuild()")
+left = E("(function() local n = 0 for k, v in pairs(__calls.binds) do if v then n = n + 1 end end return n end)()")
+assert left == 2, left
+ok("a rebuild of the binds can be undone")
+
+# Button pictures are the game's own, in the controller's style; a name in brackets when the game has none
+assert E("UbermocUIAPI.padGlyph('PAD1', 18)") == "|A:Gamepad_Ltr_A_64:18:18|a" and "[" in E("UbermocUIAPI.padGlyph('PAD2')")
+ok("button pictures")
+
+# The pointer switches on the Interact page do what /ubcursor did
+X("UbermocUIAPI.showPage('interact') for _, f in ipairs(__all) do if rawget(f, 'ubTab') and f:IsVisible() and type(f.text) == 'table' and f.text.text == 'Interface Cursor' then f:Click() end end")
+X("""function check(start) for _, f in ipairs(__all) do if f.kind == "CheckButton" then local l = rawget(f, "label") or rawget(f, "text") or rawget(f, "Text")
+    if type(l) == "table" and (l.text or ""):find(start, 1, true) then return f end end end end
+A, B = check("Use the drawn pointer in the game"), check("Close windows when a fight")""")
+assert E("A ~= nil and B ~= nil")
+X("A:SetChecked(true) A:Click() B:SetChecked(true) B:Click() S1 = not UbermocUIAPI.padCursor.engineChosen() S2 = UbermocUIAPI.padCursor.closeOnCombat() A:SetChecked(false) A:Click() B:SetChecked(false) B:Click()")
+assert E("S1 == true and S2 == true and UbermocUIAPI.padCursor.engineChosen() and not UbermocUIAPI.padCursor.closeOnCombat()"), (E("S1"), E("S2"))
+ok("cursor switches on the Interact page")
+
+# The Fading page lists only the situations that are set; a new one is added from the others
+X("""UbermocUIDB.elements.minimap = { combat = 1, mounted = 0.5 } UbermocUIAPI.showPage("fading")
+function words(f) local x = rawget(f, "text") or f.fs; return type(x) == "table" and type(x.text) == "string" and x.text or "" end
+function press(t) for _, f in ipairs(__all) do if (f.kind == "Button" or f.kind == "CheckButton") and f:IsVisible() and words(f):find(t, 1, true) == 1 then f:Click() return true end end error("no button " .. t) end
+function listed() local n = 0 for _, f in ipairs(__all) do if rawget(f, "sl") and rawget(f, "cb") and f:IsVisible() then n = n + 1 end end return n end
+press("Rules") press("+ Minimap") press("Minimap") N1 = listed() press("Add another") N2 = listed()
+for _, f in ipairs(__all) do if rawget(f, "sl") and rawget(f, "cb") and f:IsVisible() then f.cb:SetChecked(true) f.cb:Click() break end end N3 = listed()""")
+assert (E("N1"), E("N1 + N2"), E("N3")) == (2, 11, 3), (E("N1"), E("N2"), E("N3"))
+ok("Fading page: only what is set, and a button to add")
+
 # Nothing of ours is written on a frame: notes live in UbermocUIAPI.note
 bad = []
 for f in files():

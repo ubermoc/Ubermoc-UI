@@ -7,7 +7,7 @@
 -- game's real cursor: the D-pad jumps it from button to button, A and X click for real, the bumpers step through the
 -- window's tabs, the triggers scroll, and B goes back. The buttons are taken only while such a window is open, and
 -- everything closes by itself when combat starts. Ubermoc UI's own windows keep the drawn pointer (Extras.lua).
--- "/ubcursor engine pointer" switches back to the drawn pointer everywhere, "/ubcursor engine game" to this.
+-- Both are switches on the Interact page. "/ubcursor engine pointer" also switches back to the drawn pointer everywhere, "/ubcursor engine game" to this.
 ----------------------------------------------------------------------
 local API = UbermocUIAPI
 if not API then return end
@@ -38,6 +38,8 @@ function P.engineOn()
     local c = settings()
     return c.on ~= false and c.engine ~= "pointer"
 end
+
+function P.engineChosen() return settings().engine ~= "pointer" end
 
 function P.closeOnCombat()
     return settings().closeOnCombat ~= false
@@ -425,7 +427,7 @@ end
 P.HoveredSlot = hoveredSlot
 
 local function lab(key)
-    return API.padLabel and API.padLabel(key, true) or key
+    return API.padGlyph and API.padGlyph(key, 20) or key
 end
 local function hint(key, name, on)
     local c = on and "|cff00ff00" or "|cffffffff"

@@ -1,3 +1,14 @@
+UbermocUI 1.0.126
+- New: the Buttons page shows one set of buttons at a time. The row at the top is what you hold (nothing, R4, R5, both; the bumpers go through it) and every button's action is on the picture, all without scrolling. A opens the list of actions for a button, X clears it. The pop-up in between is gone, and B closes the list, not the whole window.
+- New: a Setup tab on the Buttons page with the controller, the button test and everything that changes all the binds at once.
+- New: "Undo last rebuild" brings back the binds you had before Rebuild binds, also after a reload.
+- New: button hints show the game's own pictures of your controller's buttons instead of names in brackets.
+- New: two switches on Interact > Interface cursor: use the drawn pointer in the game's own windows too, and close windows when a fight starts. They needed a typed command before.
+- Changed: the settings list is grouped by what you change: Controller, Screen, Look and Tools.
+- Changed: the Fading and Chat pages list only the situations you have set, with a button to add another.
+- Changed: the bumpers step through the row of tabs the pointer is on.
+- Fixed: parts of the controller picture could show on the other tabs of the Buttons page.
+
 UbermocUI 1.0.125
 - Fixed: "Right stick moves the mouse when a menu is open" had no effect. It works now. The game's own controller interface is left the way you have it.
 - Fixed: the game cursor's click buttons stayed switched off for a whole fight when a window was open as it began.
