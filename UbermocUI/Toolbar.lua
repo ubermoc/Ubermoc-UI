@@ -62,7 +62,7 @@ local function microButtons()
     end
     -- Already on our panel from an earlier open.
     for b in pairs(owned) do
-        if b.ubermocMicro then
+        if API.note[b].ubermocMicro then
             local found = false
             for _, x in ipairs(list) do if x == b then found = true end end
             if not found then list[#list + 1] = b end
@@ -91,33 +91,33 @@ local function borderLike(key, r)
     return false
 end
 local function stripBorders(b, on)
-    b.ubermocHid = b.ubermocHid or {}
+    API.note[b].ubermocHid = API.note[b].ubermocHid or {}
     if on then
         local keys = {}
         for k, v in pairs(b) do if type(k) == "string" and type(v) == "table" then keys[v] = k end end
         local list = { b:GetRegions() }
-        local nt = (not b.ubermocMicro) and b.GetNormalTexture and b:GetNormalTexture()
+        local nt = (not API.note[b].ubermocMicro) and b.GetNormalTexture and b:GetNormalTexture()
         if nt then list[#list + 1] = nt end
         for _, r in ipairs(list) do
             if r.IsObjectType and r:IsObjectType("Texture") and (r == nt or borderLike(keys[r], r)) then
-                if b.ubermocHid[r] == nil then b.ubermocHid[r] = r:GetAlpha() end
+                if API.note[b].ubermocHid[r] == nil then API.note[b].ubermocHid[r] = r:GetAlpha() end
                 r:SetAlpha(0)
             end
         end
     else
-        for r, a in pairs(b.ubermocHid) do pcall(r.SetAlpha, r, a) end
-        wipe(b.ubermocHid)
+        for r, a in pairs(API.note[b].ubermocHid) do pcall(r.SetAlpha, r, a) end
+        wipe(API.note[b].ubermocHid)
     end
 end
 local function styleButton(b)
     local d = DB()
-    local a = (b.ubermocMicro and d.microA or d.bagA or 100) / 100
+    local a = (API.note[b].ubermocMicro and d.microA or d.bagA or 100) / 100
     pcall(b.SetAlpha, b, math.max(0.05, math.min(1, a)))
     pcall(stripBorders, b, d.noBorder and true or false)
     -- Our own border around each button (Textures page), drawn over the game's art or instead of it.
     local on, sz, r, g, bl, ba = API.borderOf("mbButtons")
-    if on and not b.ubEdges then b.ubEdges = API.makeEdges(b, "OVERLAY", 6) end
-    if b.ubEdges then API.paintEdges(b.ubEdges, b, on, sz, r, g, bl, ba, true) end
+    if on and not API.note[b].ubEdges then API.note[b].ubEdges = API.makeEdges(b, "OVERLAY", 6) end
+    if API.note[b].ubEdges then API.paintEdges(API.note[b].ubEdges, b, on, sz, r, g, bl, ba, true) end
 end
 local function restyle() for b in pairs(owned) do styleButton(b) end end
 
@@ -131,7 +131,7 @@ local function take(b, isMicro, dest, strata)
         b:SetParent(dest)
     end
     owned[b] = true
-    b.ubermocMicro = isMicro or nil
+    API.note[b].ubermocMicro = isMicro or nil
     -- Make sure it can be clicked here (an earlier version switched the mouse off on the game's bars).
     -- On top of the panel and of anything else on screen there, whatever strata the game gave it.
     pcall(function()
@@ -374,7 +374,7 @@ local function giveBack(which)
     local micro = {}
     local bagsBack = false
     for b in pairs(owned) do
-        if b.ubermocMicro then
+        if API.note[b].ubermocMicro then
             if which ~= "bags" then
                 pcall(stripBorders, b, false); pcall(b.SetAlpha, b, 1)
                 micro[#micro + 1] = b; owned[b] = nil
@@ -572,7 +572,7 @@ local function build()
     -- taken again the next time the panel opens.
     if UpdateMicroButtonsParent then
         hooksecurefunc("UpdateMicroButtonsParent", function(parent)
-            if parent ~= grid then for b in pairs(owned) do if b.ubermocMicro and b:GetParent() ~= grid then owned[b] = nil end end end
+            if parent ~= grid then for b in pairs(owned) do if API.note[b].ubermocMicro and b:GetParent() ~= grid then owned[b] = nil end end end
         end)
     end
 end

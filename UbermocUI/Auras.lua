@@ -161,14 +161,14 @@ for _, gk in ipairs({ "enemy", "friendly" }) do
 end
 
 local function styleButton(button, c, group)
-    if not button or not button.ubermocIcon then return end
+    if not button or not API.note[button].ubermocIcon then return end
     local s = c.size
     pcall(button.SetSize, button, s, s)
     -- Border (Textures page, Nameplates tab): class colour, your own, or coloured by debuff type.
-    local edges = button.ubermocEdges
+    local edges = API.note[button].ubermocEdges
     local bOn, th, br, bg, bb, ba, bmode = API.borderOf(NPD[group] or "npDebuff_enemy")
-    if button.ubermocTh ~= th then
-        button.ubermocTh = th
+    if API.note[button].ubermocTh ~= th then
+        API.note[button].ubermocTh = th
         for i = 1, 4 do edges[i]:ClearAllPoints() end
         edges[1]:SetPoint("BOTTOMLEFT", button, "TOPLEFT", -th, 0); edges[1]:SetPoint("BOTTOMRIGHT", button, "TOPRIGHT", th, 0); edges[1]:SetHeight(th)
         edges[2]:SetPoint("TOPLEFT", button, "BOTTOMLEFT", -th, 0); edges[2]:SetPoint("TOPRIGHT", button, "BOTTOMRIGHT", th, 0); edges[2]:SetHeight(th)
@@ -176,8 +176,8 @@ local function styleButton(button, c, group)
         edges[4]:SetPoint("TOPLEFT", button, "TOPRIGHT", 0, 0); edges[4]:SetPoint("BOTTOMLEFT", button, "BOTTOMRIGHT", 0, 0); edges[4]:SetWidth(th)
     end
     local wantType = (bOn and bmode == "auto") and true or false
-    if button.ubermocTyped ~= wantType then
-        button.ubermocTyped = wantType
+    if API.note[button].ubermocTyped ~= wantType then
+        API.note[button].ubermocTyped = wantType
         if button.ClearDispelTypeTextures then pcall(button.ClearDispelTypeTextures, button) end
         if wantType and button.AddDispelTypeTexture and Enum and Enum.CustomAuraButtonDispelTypeTextureStyle then
             local map = typeColorMap()
@@ -193,7 +193,7 @@ local function styleButton(button, c, group)
         end
     end
     if not wantType then for i = 1, 4 do edges[i]:SetColorTexture(br, bg, bb, ba); edges[i]:SetShown(bOn) end end
-    local cd = button.ubermocCooldown
+    local cd = API.note[button].ubermocCooldown
     if cd then
         pcall(cd.SetHideCountdownNumbers, cd, not c.timer)
         if cd.GetCountdownFontString then
@@ -206,7 +206,7 @@ local function styleButton(button, c, group)
             end
         end
     end
-    local n = button.ubermocCount
+    local n = API.note[button].ubermocCount
     if n then
         n:SetScale(math.max(0.2, (c.stackScale or 100) / 100 * math.max(0.6, s / 24)))
         n:SetShown(c.stacks and true or false)
@@ -223,7 +223,7 @@ local function initButton(button, group)
         local icon = button:CreateTexture(nil, "ARTWORK")
         icon:SetAllPoints(button)
         icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-        button.ubermocIcon = icon
+        API.note[button].ubermocIcon = icon
         button:SetIcon(icon)
 
         local cd = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
@@ -234,7 +234,7 @@ local function initButton(button, group)
         -- No dark sweep over the icon: the spell icon and the countdown number stay clear.
         cd:SetDrawSwipe(false)
         cd:SetDrawEdge(false)
-        button.ubermocCooldown = cd
+        API.note[button].ubermocCooldown = cd
         button:SetDurationCooldown(cd)
 
         local overlay = CreateFrame("Frame", nil, button)
@@ -251,11 +251,11 @@ local function initButton(button, group)
         edges[2]:SetPoint("TOPLEFT", button, "BOTTOMLEFT", -th, 0); edges[2]:SetPoint("TOPRIGHT", button, "BOTTOMRIGHT", th, 0); edges[2]:SetHeight(th)
         edges[3]:SetPoint("TOPRIGHT", button, "TOPLEFT", 0, 0); edges[3]:SetPoint("BOTTOMRIGHT", button, "BOTTOMLEFT", 0, 0); edges[3]:SetWidth(th)
         edges[4]:SetPoint("TOPLEFT", button, "TOPRIGHT", 0, 0); edges[4]:SetPoint("BOTTOMLEFT", button, "BOTTOMRIGHT", 0, 0); edges[4]:SetWidth(th)
-        button.ubermocEdges = edges
+        API.note[button].ubermocEdges = edges
 
         local count = overlay:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
         count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -2)
-        button.ubermocCount = count
+        API.note[button].ubermocCount = count
         button:SetApplicationCount(count)
 
         if button.SetTooltipAnchorPoint then button:SetTooltipAnchorPoint("ANCHOR_BOTTOMLEFT", 0, 0) end
@@ -334,7 +334,7 @@ local function rec2anchor(plate, group)
 end
 
 function API.reanchorNpAura(plate, anchor)
-    local ua = plate.UnitFrame and plate.UnitFrame.ubermocName
+    local ua = plate.UnitFrame and API.note[plate.UnitFrame].ubermocName
     nameAnchor[plate] = (anchor and anchor == ua) and anchor or nil
     local rec = containers[plate]
     if not rec or not rec.frame:IsShown() then return end
@@ -447,7 +447,7 @@ function API.buildDebuffPanel(parent, fixedGroup)
         local lab = API.newLabel(parent, label, 40, y)
         local s = API.makeSlider(parent, 150, min, max, step, fmt, function(v) c()[key] = v; changed() end)
         s:SetPoint("TOPLEFT", 240, y)
-        s.ubermocLabel = lab
+        API.note[s].ubermocLabel = lab
         ctl[key] = s
         y = y - 36
     end

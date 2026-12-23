@@ -209,7 +209,7 @@ local function plateBar(plate)
     if not uf then return nil end
     -- Name-only mode: no health bar to point at, so the icon hangs on the name.
     local np = UbermocUIDB and UbermocUIDB.nameplates and UbermocUIDB.nameplates.enemy
-    local ours = uf.ubermocName
+    local ours = API.note[uf].ubermocName
     if np and np.look and np.look.nameOnly and ours and ours:IsShown() then return ours end
     return uf.healthBar or (uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar) or uf.HealthBarsContainer
 end
@@ -391,7 +391,7 @@ function API.buildKillOptions(parent, y)
         local lab = API.newLabel(parent, label, 40, y)
         local s = API.makeSlider(parent, 150, min, max, 1, px, function(v) c()[key] = v; pv() end)
         s:SetPoint("TOPLEFT", 240, y)
-        s.ubermocLabel = lab
+        API.note[s].ubermocLabel = lab
         sliders[key] = s
         y = y - 36
     end

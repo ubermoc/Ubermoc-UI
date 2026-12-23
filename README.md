@@ -21,7 +21,7 @@
 <li><strong>Ubermoc UI</strong> (this addon): it makes the game playable without a mouse or keyboard.</li>
 <li><strong><a href="https://github.com/ubermoc/Ubermoc-Forever">Ubermoc Forever</a></strong> (<a href="https://www.curseforge.com/wow/addons/ubermoc-forever">CurseForge</a>): a default look for World of Warcraft: Forever that works 100% with a controller, made for the Steam Deck and Steam Controller and works with other controllers too.</li>
 <li><strong><a href="https://github.com/ubermoc/Ubermoc-Speech">Ubermoc Speech</a></strong>: a Decky plugin for typing. Hold a button, speak, and your words are typed into chat or anything else with focus.</li>
-<li><strong><a href="https://github.com/ubermoc/Ubermoc-Warcraft-Mod-Updater">Ubermoc Warcraft Mod Updater</a></strong>: a Decky plugin that installs Ubermoc UI the first time you open Midnight or Forever, and keeps it (and your other GitHub addons) updated from Gaming Mode.</li>
+<li><strong><a href="https://github.com/ubermoc/Ubermoc-Warcraft-Mod-Updater">Ubermoc Warcraft Mod Updater</a></strong>: a Decky plugin that installs Ubermoc UI the first time you open Forever, and keeps it (and your other GitHub addons) updated from Gaming Mode.</li>
 </ul>
 <p>Together: the Updater keeps the addons current, Ubermoc UI and Ubermoc Forever let you play, and Ubermoc Speech does the typing.</p>
 
@@ -89,8 +89,8 @@
 <p>Hold a button to aim spells like Heroic Leap or Blizzard, release to cast, with an optional mark in the middle of the screen.</p>
 
 <h2>Install</h2>
-<p>On the Steam Deck or any Steam machine, the <a href="https://github.com/ubermoc/Ubermoc-Warcraft-Mod-Updater">Ubermoc Warcraft Mod Updater</a> plugin offers to install this addon the first time you open Midnight or Forever, and keeps it updated.</p>
-<p>By hand: download <code>UbermocUI-&lt;version&gt;.zip</code> from the <a href="https://github.com/ubermoc/Ubermoc-UI/releases/latest">latest release</a> (or from the <a href="https://www.curseforge.com/wow/addons/ubermoc-ui">CurseForge page</a>) and extract the <code>UbermocUI</code> folder into <code>World of Warcraft/_retail_/Interface/AddOns</code> (Midnight) or <code>_forever_/Interface/AddOns</code> (Forever).</p>
+<p>On the Steam Deck or any Steam machine, the <a href="https://github.com/ubermoc/Ubermoc-Warcraft-Mod-Updater">Ubermoc Warcraft Mod Updater</a> plugin offers to install this addon the first time you open Forever, and keeps it updated.</p>
+<p>By hand: download <code>UbermocUI-&lt;version&gt;.zip</code> from the <a href="https://github.com/ubermoc/Ubermoc-UI/releases/latest">latest release</a> (or from the <a href="https://www.curseforge.com/wow/addons/ubermoc-ui">CurseForge page</a>) and extract the <code>UbermocUI</code> folder into <code>World of Warcraft/_forever_/Interface/AddOns</code>.</p>
 
 <h2>Getting started</h2>
 <ol>

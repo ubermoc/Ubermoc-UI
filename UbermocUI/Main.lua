@@ -24,6 +24,11 @@ local LABELS = {
 -- runtime; missing ones are skipped.
 -- Small helpers used in the hot paths, kept in one table (the file is near the 200 local limit).
 local H = {}
+-- What we need to remember about a frame of the game's (its old place, whether we hooked it ...) is kept here and not written on the frame: a
+-- field written on one of the game's frames taints it, which can end in "action blocked" errors. note[frame].field, made on first use.
+H.note = setmetatable({}, { __mode = "k", __index = function(t, frame) local n = {}; rawset(t, frame, n); return n end })
+UbermocUIAPI = UbermocUIAPI or {}
+UbermocUIAPI.note = H.note
 
 local ELEMENTS = {
     { key = "minimap", label = "Minimap", frames = { "MinimapCluster" } },
@@ -328,8 +333,8 @@ function UbermocUIAPI.scaleTargetPlate(plate, np)
         isT = ok and r == true
     end
     local want = isT and math.max(0.5, (np.look.targetScale or 100) / 100) or 1
-    if uf.ubermocScale ~= want then
-        uf.ubermocScale = want
+    if H.note[uf].ubermocScale ~= want then
+        H.note[uf].ubermocScale = want
         pcall(uf.SetScale, uf, want)
     end
 end
@@ -1345,7 +1350,7 @@ poll:SetScript("OnUpdate", function(_, dt)
                 local f = getFrame(nm)
                 if f and f.IsMouseOver then
                     local okM, inside = pcall(f.IsMouseOver, f)
-                    if okM and (inside or f.ubermocHover) and f:IsShown() then n = n + 1; sig[n] = e.key; break end
+                    if okM and (inside or H.note[f].ubermocHover) and f:IsShown() then n = n + 1; sig[n] = e.key; break end
                 end
             end
         end
@@ -3776,7 +3781,7 @@ local function buildNameplatePanel()
         local fs = newLabel(restBox, text, 40, y)
         local sl = makeSlider(restBox, 140, min, max, 1, fmt or px, function(v) lk()[key] = v; changed() end)
         sl:SetPoint("TOPLEFT", 280, y)
-        sl.ubermocLabel = fs
+        H.note[sl].ubermocLabel = fs
         lookSliders[key] = sl
         if onlyFriend then friendOnly[#friendOnly + 1] = fs; friendOnly[#friendOnly + 1] = sl end
         return sl
@@ -4745,41 +4750,41 @@ local function sizePlateBar(plate, group, g)
         if em == "target" then ew, eh = look.targetW or 0, look.targetH or 0
         elseif em == "mouse" then ew, eh = look.mouseW or 0, look.mouseH or 0 end
         local active = g.width or g.height or ew ~= 0 or eh ~= 0
-        if not bar.ubermocOrig then
+        if not H.note[bar].ubermocOrig then
             local pts = {}
             for i = 1, bar:GetNumPoints() do pts[i] = { bar:GetPoint(i) } end
-            bar.ubermocOrig = { pts = pts }
+            H.note[bar].ubermocOrig = { pts = pts }
             hooksecurefunc(bar, "SetHeight", function(self)
                 -- Blizzard re-sets the height during updates; put ours back.
-                if self.ubermocBusy or not self.ubermocSized or not self.ubermocH then return end
-                self.ubermocBusy = true
-                self:SetHeight(self.ubermocH)
-                self.ubermocBusy = false
+                if H.note[self].ubermocBusy or not H.note[self].ubermocSized or not H.note[self].ubermocH then return end
+                H.note[self].ubermocBusy = true
+                self:SetHeight(H.note[self].ubermocH)
+                H.note[self].ubermocBusy = false
             end)
         end
-        if not barDefault[group] and not bar.ubermocSized then
+        if not barDefault[group] and not H.note[bar].ubermocSized then
             local w, h = bar:GetSize()
             if w and h and w > 1 and h > 1 then barDefault[group] = { w, h } end
         end
-        bar.ubermocBusy = true
+        H.note[bar].ubermocBusy = true
         if active then
             local dw, dh = getPlateSize(group)
             local w, h = (g.width or dw) + ew, (g.height or dh) + eh
-            local first = bar.ubermocOrig.pts[1]
+            local first = H.note[bar].ubermocOrig.pts[1]
             local y = (first and tonumber(first[5])) or 0
             bar:ClearAllPoints()
             bar:SetPoint("BOTTOMLEFT", uf, "BOTTOM", -w / 2, y)
             bar:SetPoint("BOTTOMRIGHT", uf, "BOTTOM", w / 2, y)
             bar:SetHeight(h)
-            bar.ubermocH = h
-            bar.ubermocSized = true
-        elseif bar.ubermocSized then
+            H.note[bar].ubermocH = h
+            H.note[bar].ubermocSized = true
+        elseif H.note[bar].ubermocSized then
             bar:ClearAllPoints()
-            for _, pt in ipairs(bar.ubermocOrig.pts) do bar:SetPoint(pt[1], pt[2], pt[3], pt[4], pt[5]) end
-            bar.ubermocSized = nil
-            bar.ubermocH = nil
+            for _, pt in ipairs(H.note[bar].ubermocOrig.pts) do bar:SetPoint(pt[1], pt[2], pt[3], pt[4], pt[5]) end
+            H.note[bar].ubermocSized = nil
+            H.note[bar].ubermocH = nil
         end
-        bar.ubermocBusy = false
+        H.note[bar].ubermocBusy = false
     end)
 end
 
@@ -4837,22 +4842,22 @@ function H.pctText(fs, unit)
         fs:SetFormattedText("%.0f%%", v)
 end
 function H.nameGrad(uf, gr, fr)
-    uf.ubermocName:SetText(gradientText(gr.name, gr.class, fr, gr.miss))
+    H.note[uf].ubermocName:SetText(gradientText(gr.name, gr.class, fr, gr.miss))
 end
 local function updatePct(plate)
     local uf = plate.UnitFrame
-    local fs = uf and uf.ubermocPct
+    local fs = uf and H.note[uf].ubermocPct
     local unit = plateUnit(plate)
     -- keep the name gradient in step with health
-    local gr = uf and uf.ubermocGrad
-    if gr and unit and uf.ubermocName then
+    local gr = uf and H.note[uf].ubermocGrad
+    if gr and unit and H.note[uf].ubermocName then
         local fr = healthFraction(unit)
         if fr then
             pcall(H.nameGrad, uf, gr, fr)
         end
     end
     if not fs or not unit or not fs:IsShown() then return end
-    if uf.ubermocPctMode == "HEALTH" then pcall(H.pctTint, fs, unit) end
+    if H.note[uf].ubermocPctMode == "HEALTH" then pcall(H.pctTint, fs, unit) end
     pcall(H.pctText, fs, unit)
 end
 
@@ -4860,7 +4865,7 @@ end
 -- Gradient for when WoW hides the health numbers ("secret" values): a status bar the game fills
 -- itself marks how much health is left, and a clipped white copy of the name covers the missing part.
 local function missLayer(uf, ours, unit, unitName, look, show)
-    local clip = uf.ubermocMissClip
+    local clip = H.note[uf].ubermocMissClip
     if not show then
         if clip then clip:Hide() end
         return
@@ -4876,9 +4881,9 @@ local function missLayer(uf, ours, unit, unitName, look, show)
         clip:SetPoint("TOPLEFT", sb:GetStatusBarTexture(), "TOPRIGHT", 0, 0)
         clip:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 0, 0)
         clip.fs = clip:CreateFontString(nil, "OVERLAY")
-        uf.ubermocMissSB, uf.ubermocMissClip = sb, clip
+        H.note[uf].ubermocMissSB, H.note[uf].ubermocMissClip = sb, clip
     end
-    local sb = uf.ubermocMissSB
+    local sb = H.note[uf].ubermocMissSB
     sb:ClearAllPoints()
     sb:SetPoint("TOPLEFT", ours, "TOPLEFT", 0, 0)
     sb:SetPoint("BOTTOMRIGHT", ours, "BOTTOMRIGHT", 0, 0)
@@ -4905,7 +4910,7 @@ local function missLayer(uf, ours, unit, unitName, look, show)
             sb:SetValue(UnitHealth(unit))
         end)
     end
-    uf.ubermocMissErr = okV and nil or tostring(err)
+    H.note[uf].ubermocMissErr = okV and nil or tostring(err)
     clip:SetShown(okV and true or false)
 end
 
@@ -4930,7 +4935,7 @@ local function updateBubble(plate)
             show = okP and okA and pl == false and atk == false
         end
     end
-    local b = uf.ubermocBubble
+    local b = H.note[uf].ubermocBubble
     if show then
         if not b then
             b = CreateFrame("Frame", nil, uf)
@@ -4941,10 +4946,10 @@ local function updateBubble(plate)
             b.tex:SetTexture("Interface\\CHATFRAME\\UI-ChatIcon-Chat-Up")
             b.tex:SetDesaturated(true)
             b.tex:SetVertexColor(1, 1, 1, 1)
-            uf.ubermocBubble = b
+            H.note[uf].ubermocBubble = b
         end
         b:ClearAllPoints()
-        local anchor = uf.ubermocName
+        local anchor = H.note[uf].ubermocName
         if anchor and anchor:IsShown() then b:SetPoint("BOTTOM", anchor, "TOP", 0, 4)
         else b:SetPoint("BOTTOM", uf, "TOP", 0, 2) end
         b:Show()
@@ -4961,13 +4966,13 @@ local function hideObjectPlate(uf)
     holdHidden(uf.PlayerLevelDiffFrame, true)
     holdHidden(uf.LevelFrame, true)
     holdHidden(uf.CastBarsContainer, true)
-    if uf.name then uf.name:SetAlpha(0); uf.name.ubermocHid = true end
-    if uf.ubermocName then uf.ubermocName:Hide() end
-    if uf.ubermocPct then uf.ubermocPct:Hide() end
-    if uf.ubermocLevel then uf.ubermocLevel:Hide() end
-    uf.ubermocGrad = nil
-    if uf.ubermocMissClip then uf.ubermocMissClip:Hide() end
-    uf.ubermocObject = true
+    if uf.name then uf.name:SetAlpha(0); H.note[uf.name].ubermocHid = true end
+    if H.note[uf].ubermocName then H.note[uf].ubermocName:Hide() end
+    if H.note[uf].ubermocPct then H.note[uf].ubermocPct:Hide() end
+    if H.note[uf].ubermocLevel then H.note[uf].ubermocLevel:Hide() end
+    H.note[uf].ubermocGrad = nil
+    if H.note[uf].ubermocMissClip then H.note[uf].ubermocMissClip:Hide() end
+    H.note[uf].ubermocObject = true
 end
 
 -- Cast timer: remaining time (or current / total) on nameplate cast bars. Values the game keeps secret are skipped.
@@ -4988,7 +4993,7 @@ do
         acc = 0
         for uf, plate in pairs(UbermocUIAPI.castTimers) do
             local cb = uf.CastBarsContainer or uf.castBar
-            local fs = cb and cb.ubermocTimer
+            local fs = cb and H.note[cb].ubermocTimer
             if fs and fs:IsShown() then
                 local unit = plateUnit(plate)
                 local el, tot
@@ -4998,14 +5003,14 @@ do
                 end
                 if el and tot and tot > 0 then
                     el = math.max(0, math.min(tot, el))
-                    local key = math.floor(el * 10) + (uf.ubermocCastTotal and 100000 or 0)
-                    if fs.ubermocKey ~= key then
-                        fs.ubermocKey = key
-                        if uf.ubermocCastTotal then fs:SetFormattedText("%.1f / %.1f", el, tot)
+                    local key = math.floor(el * 10) + (H.note[uf].ubermocCastTotal and 100000 or 0)
+                    if H.note[fs].ubermocKey ~= key then
+                        H.note[fs].ubermocKey = key
+                        if H.note[uf].ubermocCastTotal then fs:SetFormattedText("%.1f / %.1f", el, tot)
                         else fs:SetFormattedText("%.1f", math.max(0, tot - el)) end
                     end
                 else
-                    if fs.ubermocKey ~= -1 then fs.ubermocKey = -1; fs:SetText("") end
+                    if H.note[fs].ubermocKey ~= -1 then H.note[fs].ubermocKey = -1; fs:SetText("") end
                 end
             end
         end
@@ -5018,10 +5023,10 @@ local function stylePlate(plate, group, g)
     local look = g.look
     local unit = plateUnit(plate)
     if plateIsObject(unit) then pcall(hideObjectPlate, uf); return end
-    if uf.ubermocObject then
-        uf.ubermocObject = nil
+    if H.note[uf].ubermocObject then
+        H.note[uf].ubermocObject = nil
         holdHidden(uf.CastBarsContainer, false)
-        if uf.name then uf.name:SetAlpha(1); uf.name.ubermocHid = nil end
+        if uf.name then uf.name:SetAlpha(1); H.note[uf.name].ubermocHid = nil end
     end
     pcall(function()
         local nameOnly = look.nameOnly
@@ -5034,13 +5039,13 @@ local function stylePlate(plate, group, g)
         holdHidden(bar and bar.border, hideBar or edgeOn)
         -- Our own outline around the health bar, any thickness and colour.
         if bar then
-            local e = bar.ubermocEdge
+            local e = H.note[bar].ubermocEdge
             if edgeOn then
                 if not e then
                     e = CreateFrame("Frame", nil, bar)
                     e.t = {}
                     for i = 1, 4 do e.t[i] = e:CreateTexture(nil, "OVERLAY"); e.t[i]:SetTexture("Interface\\Buttons\\WHITE8X8") end
-                    bar.ubermocEdge = e
+                    H.note[bar].ubermocEdge = e
                 end
                 local hb = uf.healthBar or bar
                 e:SetAllPoints(hb)
@@ -5056,31 +5061,31 @@ local function stylePlate(plate, group, g)
         holdHidden(uf.aggroHighlight, hideBar)
         local name = uf.name
         if name then
-            if not name.ubermocFont then
+            if not H.note[name].ubermocFont then
                 local f, sz, fl = name:GetFont()
-                name.ubermocFont = { f, sz, fl }
+                H.note[name].ubermocFont = { f, sz, fl }
             end
-            local of = name.ubermocFont
+            local of = H.note[name].ubermocFont
             local size = (look.nameSize or 0) > 0 and look.nameSize or nil
             if of[1] then
                 if size then
                     name:SetFont(of[1], size, of[3])
-                    name.ubermocSized = true
-                elseif name.ubermocSized then
+                    H.note[name].ubermocSized = true
+                elseif H.note[name].ubermocSized then
                     name:SetFont(of[1], of[2], of[3])
-                    name.ubermocSized = nil
+                    H.note[name].ubermocSized = nil
                 end
             end
         end
 
         -- Name-only mode: draw the name ourselves (class colour, health gradient) and chain the
         -- percent and level square next to it, so nothing depends on WoW's own name text.
-        local ours = uf.ubermocName
+        local ours = H.note[uf].ubermocName
         local unitName = unit and UnitName(unit)
         local usable = nameOnly and name and type(unitName) == "string" and not isHidden(unitName) and unitName ~= ""
         if usable then
-            if not ours then ours = uf:CreateFontString(nil, "OVERLAY"); uf.ubermocName = ours end
-            local of = name.ubermocFont
+            if not ours then ours = uf:CreateFontString(nil, "OVERLAY"); H.note[uf].ubermocName = ours end
+            local of = H.note[name].ubermocFont
             ours:SetFont((of and of[1]) or STANDARD_TEXT_FONT, (look.nameSize or 0) > 0 and look.nameSize or ((of and of[2]) or 12), (of and of[3]) or "OUTLINE")
             ours:ClearAllPoints()
             ours:SetPoint("CENTER", name, "CENTER", 0, 0)
@@ -5117,9 +5122,9 @@ local function stylePlate(plate, group, g)
             ours:SetWordWrap(false)
             ours:SetNonSpaceWrap(false)
             if class and look.nameGradient then
-                uf.ubermocGrad = { name = unitName, class = class, miss = look.missColor }
+                H.note[uf].ubermocGrad = { name = unitName, class = class, miss = look.missColor }
             else
-                uf.ubermocGrad = nil
+                H.note[uf].ubermocGrad = nil
             end
             if frac then
                 ours:SetText(gradientText(unitName, class, frac, look.missColor))
@@ -5132,27 +5137,27 @@ local function stylePlate(plate, group, g)
             if class and look.nameGradient and not frac then ours:SetTextColor(class.r, class.g, class.b) end
             ours:SetShown(not look.hideName)
             name:SetAlpha(0)
-            name.ubermocRepl = true
+            H.note[name].ubermocRepl = true
         else
-            uf.ubermocGrad = nil
-            if uf.ubermocMissClip then uf.ubermocMissClip:Hide() end
+            H.note[uf].ubermocGrad = nil
+            if H.note[uf].ubermocMissClip then H.note[uf].ubermocMissClip:Hide() end
             if ours then ours:Hide() end
-            if name and name.ubermocRepl then
-                name.ubermocRepl = nil
+            if name and H.note[name].ubermocRepl then
+                H.note[name].ubermocRepl = nil
                 if not look.hideName then name:SetAlpha(1) end
             end
         end
         if name and not (usable) then
-            if look.hideName then name:SetAlpha(0); name.ubermocHid = true
-            elseif name.ubermocHid then name:SetAlpha(1); name.ubermocHid = nil end
+            if look.hideName then name:SetAlpha(0); H.note[name].ubermocHid = true
+            elseif H.note[name].ubermocHid then name:SetAlpha(1); H.note[name].ubermocHid = nil end
         end
 
         -- Health percent next to the name
-        local pctFS = uf.ubermocPct
+        local pctFS = H.note[uf].ubermocPct
         local pctShown = false
         if usable and look.showPct then
-            if not pctFS then pctFS = uf:CreateFontString(nil, "OVERLAY"); uf.ubermocPct = pctFS end
-            local of = name.ubermocFont
+            if not pctFS then pctFS = uf:CreateFontString(nil, "OVERLAY"); H.note[uf].ubermocPct = pctFS end
+            local of = H.note[name].ubermocFont
             pctFS:SetFont((of and of[1]) or STANDARD_TEXT_FONT, look.pctSize or 12, "OUTLINE")
             pctFS:ClearAllPoints()
             local x, y = look.pctX or 0, look.pctY or 0
@@ -5161,10 +5166,10 @@ local function stylePlate(plate, group, g)
             elseif look.pctPos == "TOP" then pctFS:SetPoint("BOTTOM", ours, "TOP", x, 2 + tv + y)
             elseif look.pctPos == "BOTTOM" then pctFS:SetPoint("TOP", ours, "BOTTOM", x, -2 - tv + y)
             else pctFS:SetPoint("LEFT", ours, "RIGHT", 4 + tp + x, y) end
-            uf.ubermocPctMode = look.pctColor or "REACTION"
+            H.note[uf].ubermocPctMode = look.pctColor or "REACTION"
             do
                 local rr, rg, rb
-                if uf.ubermocPctMode == "CLASS" then
+                if H.note[uf].ubermocPctMode == "CLASS" then
                     local okP, isPlayer = pcall(UnitIsPlayer, unit)
                     if okP and isPlayer == true then
                         local _, cls = UnitClass(unit)
@@ -5172,7 +5177,7 @@ local function stylePlate(plate, group, g)
                         if cc then rr, rg, rb = cc.r, cc.g, cc.b end
                     end
                     if not rr then rr, rg, rb = reactionColor(unit) end
-                elseif uf.ubermocPctMode == "WHITE" or uf.ubermocPctMode == "HEALTH" then
+                elseif H.note[uf].ubermocPctMode == "WHITE" or H.note[uf].ubermocPctMode == "HEALTH" then
                     rr, rg, rb = 1, 1, 1
                 else
                     rr, rg, rb = reactionColor(unit)
@@ -5190,7 +5195,7 @@ local function stylePlate(plate, group, g)
         -- WoW's own level frames are kept out of the way while it is on.
         holdHidden(uf.PlayerLevelDiffFrame, usable and true or false)
         holdHidden(uf.LevelFrame, usable and true or false)
-        local sq = uf.ubermocLevel
+        local sq = H.note[uf].ubermocLevel
         if usable and look.showLevel then
             if not sq then
                 sq = CreateFrame("Frame", nil, uf)
@@ -5207,7 +5212,7 @@ local function stylePlate(plate, group, g)
                 sq.text:SetJustifyH("CENTER")
                 sq.text:SetJustifyV("MIDDLE")
                 sq.text:SetWordWrap(false)
-                uf.ubermocLevel = sq
+                H.note[uf].ubermocLevel = sq
             end
             local size = look.levelSize or 22
             sq:SetSize(size, size)
@@ -5219,7 +5224,7 @@ local function stylePlate(plate, group, g)
                 local i = lOn and lSz or 0
                 sq.fill:ClearAllPoints(); sq.fill:SetPoint("TOPLEFT", i, -i); sq.fill:SetPoint("BOTTOMRIGHT", -i, i)
             end
-            local of = name.ubermocFont
+            local of = H.note[name].ubermocFont
             sq.text:SetFont((of and of[1]) or STANDARD_TEXT_FONT, math.max(8, math.floor(size * 0.55)), "OUTLINE")
             local okL, lv = pcall(UnitEffectiveLevel or UnitLevel, unit)
             sq.text:SetTextColor(1, 1, 1)
@@ -5263,29 +5268,29 @@ local function stylePlate(plate, group, g)
         if #cbs > 0 then
             local mode
             local cw, cx, cy = look.castW or 0, look.castX or 0, look.castY or 0
-            if usable and nameOnly and uf.ubermocName then mode = "name"
+            if usable and nameOnly and H.note[uf].ubermocName then mode = "name"
             elseif bar then mode = "bar" end -- always as wide as the health bar (or the width set here)
             local hb = uf.healthBar or bar
             local h = (look.castHeight or 0) > 0 and look.castHeight or ((usable and nameOnly) and g.height or nil)
             for _, cb in ipairs(cbs) do
-                if not cb.ubermocPts then
+                if not H.note[cb].ubermocPts then
                     local pts = {}
                     for i = 1, cb:GetNumPoints() do pts[i] = { cb:GetPoint(i) } end
-                    cb.ubermocPts = pts
+                    H.note[cb].ubermocPts = pts
                 end
                 if mode then
-                    cb.ubermocWant = function(self)
-                        self.ubermocBusyP = true
+                    H.note[cb].ubermocWant = function(self)
+                        H.note[self].ubermocBusyP = true
                         self:ClearAllPoints()
                         if mode == "name" then
-                            local nm = uf.ubermocName or hb
+                            local nm = H.note[uf].ubermocName or hb
                             if cw > 0 then
                                 self:SetPoint("TOP", nm, "BOTTOM", cx, -3 + cy)
                                 self:SetWidth(cw)
                             else
                                 -- The whole name row: from its left end (name, percent or level) to its right end.
                                 local L, R = nm, nm
-                                local pf, lv = uf.ubermocPct, uf.ubermocLevel
+                                local pf, lv = H.note[uf].ubermocPct, H.note[uf].ubermocLevel
                                 if pf and pf:IsShown() then
                                     if look.pctPos == "LEFT" then L = pf elseif look.pctPos ~= "TOP" and look.pctPos ~= "BOTTOM" then R = pf end
                                 end
@@ -5305,44 +5310,44 @@ local function stylePlate(plate, group, g)
                             self:SetPoint("TOPRIGHT", hb, "BOTTOMRIGHT", cx + pad, -2 + cy)
                         end
                         if h then self:SetHeight(h) end
-                        self.ubermocBusyP = false
+                        H.note[self].ubermocBusyP = false
                     end
-                    if not cb.ubermocPlaceHook then
-                        cb.ubermocPlaceHook = true
+                    if not H.note[cb].ubermocPlaceHook then
+                        H.note[cb].ubermocPlaceHook = true
                         for _, fn in ipairs({ "SetPoint", "ClearAllPoints", "SetWidth", "SetHeight", "SetSize" }) do
                             hooksecurefunc(cb, fn, function(self)
-                                if self.ubermocWant and not self.ubermocBusyP then self:ubermocWant() end
+                                if H.note[self].ubermocWant and not H.note[self].ubermocBusyP then self:ubermocWant() end
                             end)
                         end
                     end
                     cb:ubermocWant()
-                    cb.ubermocMoved = true
-                elseif cb.ubermocMoved then
-                    cb.ubermocWant = nil
-                    cb.ubermocBusyP = true
+                    H.note[cb].ubermocMoved = true
+                elseif H.note[cb].ubermocMoved then
+                    H.note[cb].ubermocWant = nil
+                    H.note[cb].ubermocBusyP = true
                     cb:ClearAllPoints()
-                    for _, pt in ipairs(cb.ubermocPts) do cb:SetPoint(pt[1], pt[2], pt[3], pt[4], pt[5]) end
-                    cb.ubermocBusyP = false
-                    cb.ubermocMoved = nil
+                    for _, pt in ipairs(H.note[cb].ubermocPts) do cb:SetPoint(pt[1], pt[2], pt[3], pt[4], pt[5]) end
+                    H.note[cb].ubermocBusyP = false
+                    H.note[cb].ubermocMoved = nil
                 end
             end
             -- Cast timer text on the right end of the cast bar.
             local cb = cbc or cbar
             if look.castTimer then
-                if not cb.ubermocTimer then
-                    cb.ubermocTimer = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-                    cb.ubermocTimer:SetPoint("RIGHT", cb, "RIGHT", -3, 0)
+                if not H.note[cb].ubermocTimer then
+                    H.note[cb].ubermocTimer = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                    H.note[cb].ubermocTimer:SetPoint("RIGHT", cb, "RIGHT", -3, 0)
                     do
-                        local p0, s0 = cb.ubermocTimer:GetFont()
-                        if p0 then cb.ubermocTimer:SetFont(p0, s0, "OUTLINE") end
-                        cb.ubermocTimer:SetShadowOffset(0, 0)
+                        local p0, s0 = H.note[cb].ubermocTimer:GetFont()
+                        if p0 then H.note[cb].ubermocTimer:SetFont(p0, s0, "OUTLINE") end
+                        H.note[cb].ubermocTimer:SetShadowOffset(0, 0)
                     end
                 end
-                cb.ubermocTimer:Show()
-                uf.ubermocCastTotal = look.castTotal and true or false
+                H.note[cb].ubermocTimer:Show()
+                H.note[uf].ubermocCastTotal = look.castTotal and true or false
                 UbermocUIAPI.castTimers[uf] = plate
-            elseif cb.ubermocTimer then
-                cb.ubermocTimer:Hide()
+            elseif H.note[cb].ubermocTimer then
+                H.note[cb].ubermocTimer:Hide()
                 UbermocUIAPI.castTimers[uf] = nil
             end
         end
@@ -5386,9 +5391,9 @@ end
 -- Nameplate fading: the Enemy / Friendly nameplates elements set the opacity of the plate frame.
 local function plateAlpha(plate, group)
     local a = curEff[group == "enemy" and "npenemy" or "npfriendly"] or 1
-    if a ~= 1 or plate.ubermocFaded then
+    if a ~= 1 or H.note[plate].ubermocFaded then
         pcall(plate.SetAlpha, plate, a)
-        plate.ubermocFaded = (a ~= 1)
+        H.note[plate].ubermocFaded = (a ~= 1)
     end
 end
 
@@ -5413,7 +5418,7 @@ local function updatePlate(plate)
     -- In name-only mode there is no health bar, so icons and debuffs hang on the name itself and follow
     -- it whatever its length.
     do
-        local ours = plate.UnitFrame and plate.UnitFrame.ubermocName
+        local ours = plate.UnitFrame and H.note[plate.UnitFrame].ubermocName
         if np.look.nameOnly and ours and ours:IsShown() then anchor = ours end
         if UbermocUIAPI.reanchorNpAura then pcall(UbermocUIAPI.reanchorNpAura, plate, anchor) end
     end
@@ -5437,7 +5442,7 @@ local function updatePlate(plate)
     local uf2 = plate.UnitFrame
     local base = anchor
     if np.look.nameOnly and uf2 then
-        local lvl, pct = uf2.ubermocLevel, uf2.ubermocPct
+        local lvl, pct = H.note[uf2].ubermocLevel, H.note[uf2].ubermocPct
         if lvl and lvl:IsShown() then base = lvl
         elseif pct and pct:IsShown() then base = pct end
     end
@@ -5473,12 +5478,12 @@ function UbermocUIAPI.plateIcons(plate, out)
     local shown = H.iconShown
     local left, right
     if look.nameOnly then
-        if shown(uf.ubermocPct) then
-            if look.pctPos == "LEFT" then left = uf.ubermocPct
-            elseif look.pctPos ~= "TOP" and look.pctPos ~= "BOTTOM" then right = uf.ubermocPct end
+        if shown(H.note[uf].ubermocPct) then
+            if look.pctPos == "LEFT" then left = H.note[uf].ubermocPct
+            elseif look.pctPos ~= "TOP" and look.pctPos ~= "BOTTOM" then right = H.note[uf].ubermocPct end
         end
-        if shown(uf.ubermocLevel) then
-            if look.levelSide == "LEFT" then left = uf.ubermocLevel else right = uf.ubermocLevel end
+        if shown(H.note[uf].ubermocLevel) then
+            if look.levelSide == "LEFT" then left = H.note[uf].ubermocLevel else right = H.note[uf].ubermocLevel end
         end
     end
     local set = indicators[plate]
@@ -5621,43 +5626,43 @@ do
     function UbermocUIAPI.dockFrame(frame, spec)
         if type(frame) ~= "table" or not frame.SetPoint or not frame.GetNumPoints then return end
         if InCombatLockdown() and frame.IsProtected and frame:IsProtected() then return end
-        if not frame.ubermocDockPts then
+        if not H.note[frame].ubermocDockPts then
             if not spec then return end
             local pts = {}
             for i = 1, tonumber(frame:GetNumPoints()) or 0 do pts[i] = { frame:GetPoint(i) } end
-            frame.ubermocDockPts = pts
-            frame.ubermocDockScale = frame:GetScale()
-            frame.ubermocDockLevel = { frame:GetFrameStrata(), frame:GetFrameLevel() }
+            H.note[frame].ubermocDockPts = pts
+            H.note[frame].ubermocDockScale = frame:GetScale()
+            H.note[frame].ubermocDockLevel = { frame:GetFrameStrata(), frame:GetFrameLevel() }
             local h = frame:GetHeight()
-            frame.ubermocDockH = (type(h) == "number" and h > 4) and h or spec.baseH
+            H.note[frame].ubermocDockH = (type(h) == "number" and h > 4) and h or spec.baseH
             hooksecurefunc(frame, "SetPoint", function(self)
-                local sp = self.ubermocDock
-                if self.ubermocDockBusy or not sp then return end
-                self.ubermocDockBusy = true
+                local sp = H.note[self].ubermocDock
+                if H.note[self].ubermocDockBusy or not sp then return end
+                H.note[self].ubermocDockBusy = true
                 self:ClearAllPoints()
                 self:SetPoint(sp.point, sp.rel, sp.point, sp.x / sp.scale, 0)
-                self.ubermocDockBusy = false
+                H.note[self].ubermocDockBusy = false
             end)
         end
-        frame.ubermocDockBusy = true
+        H.note[frame].ubermocDockBusy = true
         if spec then
-            local sc = math.max(0.3, spec.size / frame.ubermocDockH)
+            local sc = math.max(0.3, spec.size / H.note[frame].ubermocDockH)
             frame:SetScale(sc)
-            frame.ubermocDock = { point = spec.point, rel = spec.rel, x = spec.x, scale = sc }
+            H.note[frame].ubermocDock = { point = spec.point, rel = spec.rel, x = spec.x, scale = sc }
             frame:ClearAllPoints()
             frame:SetPoint(spec.point, spec.rel, spec.point, spec.x / sc, 0)
             pcall(frame.SetFrameStrata, frame, "MEDIUM")
             pcall(frame.SetFrameLevel, frame, spec.rel:GetFrameLevel() + 4)
-            frame.ubermocNudge = nil
-            frame.ubermocDocked = true
+            H.note[frame].ubermocNudge = nil
+            H.note[frame].ubermocDocked = true
             if spec.border then
-                local bd = frame.ubermocDockBorder
+                local bd = H.note[frame].ubermocDockBorder
                 if not bd then
                     bd = CreateFrame("Frame", nil, frame)
                     bd.tex = bd:CreateTexture(nil, "BACKGROUND")
                     bd.tex:SetAllPoints()
                     bd.tex:SetColorTexture(0, 0, 0, 1)
-                    frame.ubermocDockBorder = bd
+                    H.note[frame].ubermocDockBorder = bd
                 end
                 local pad = 2 / sc
                 bd:ClearAllPoints()
@@ -5667,7 +5672,7 @@ do
                 bd:Show()
                 -- A black frame drawn over the button's own (gold) rim. It belongs to the strip, not to the
                 -- button, so nothing inside the button can cover it.
-                local ov = frame.ubermocDockOver
+                local ov = H.note[frame].ubermocDockOver
                 if not ov then
                     ov = CreateFrame("Frame", nil, spec.rel)
                     ov:EnableMouse(false)
@@ -5676,7 +5681,7 @@ do
                         ov.t[i] = ov:CreateTexture(nil, "OVERLAY")
                         ov.t[i]:SetColorTexture(0, 0, 0, 1)
                     end
-                    frame.ubermocDockOver = ov
+                    H.note[frame].ubermocDockOver = ov
                 end
                 ov:SetParent(spec.rel)
                 ov:SetFrameStrata(frame:GetFrameStrata())
@@ -5691,22 +5696,22 @@ do
                 t[3]:ClearAllPoints(); t[3]:SetPoint("TOPLEFT", ov, "TOPLEFT", 0, 0); t[3]:SetPoint("BOTTOMLEFT", ov, "BOTTOMLEFT", 0, 0); t[3]:SetWidth(w)
                 t[4]:ClearAllPoints(); t[4]:SetPoint("TOPRIGHT", ov, "TOPRIGHT", 0, 0); t[4]:SetPoint("BOTTOMRIGHT", ov, "BOTTOMRIGHT", 0, 0); t[4]:SetWidth(w)
                 ov:Show()
-            elseif frame.ubermocDockBorder then
-                frame.ubermocDockBorder:Hide()
-                if frame.ubermocDockOver then frame.ubermocDockOver:Hide() end
+            elseif H.note[frame].ubermocDockBorder then
+                H.note[frame].ubermocDockBorder:Hide()
+                if H.note[frame].ubermocDockOver then H.note[frame].ubermocDockOver:Hide() end
             end
-        elseif frame.ubermocDocked then
-            if frame.ubermocDockBorder then frame.ubermocDockBorder:Hide() end
-            if frame.ubermocDockOver then frame.ubermocDockOver:Hide() end
-            frame.ubermocDock = nil
-            frame:SetScale(frame.ubermocDockScale or 1)
+        elseif H.note[frame].ubermocDocked then
+            if H.note[frame].ubermocDockBorder then H.note[frame].ubermocDockBorder:Hide() end
+            if H.note[frame].ubermocDockOver then H.note[frame].ubermocDockOver:Hide() end
+            H.note[frame].ubermocDock = nil
+            frame:SetScale(H.note[frame].ubermocDockScale or 1)
             frame:ClearAllPoints()
-            for _, pt in ipairs(frame.ubermocDockPts) do frame:SetPoint(pt[1], pt[2], pt[3], pt[4], pt[5]) end
-            pcall(frame.SetFrameStrata, frame, frame.ubermocDockLevel[1])
-            pcall(frame.SetFrameLevel, frame, frame.ubermocDockLevel[2])
-            frame.ubermocDocked = nil
+            for _, pt in ipairs(H.note[frame].ubermocDockPts) do frame:SetPoint(pt[1], pt[2], pt[3], pt[4], pt[5]) end
+            pcall(frame.SetFrameStrata, frame, H.note[frame].ubermocDockLevel[1])
+            pcall(frame.SetFrameLevel, frame, H.note[frame].ubermocDockLevel[2])
+            H.note[frame].ubermocDocked = nil
         end
-        frame.ubermocDockBusy = false
+        H.note[frame].ubermocDockBusy = false
     end
 
     -- Darkens a minimap header button at the source: the game draws the whole button (gold rim and
@@ -5721,23 +5726,23 @@ do
         end
         if type(state) ~= "table" or not state.GetAtlas or not state.SetVertexColor then return false end
         if on then
-            if btn.ubermocDarkOwner == "dark" and owner ~= "dark" then return true end
+            if H.note[btn].ubermocDarkOwner == "dark" and owner ~= "dark" then return true end
             local atlas = state:GetAtlas()
             local file = (not atlas) and state.GetTexture and state:GetTexture() or nil
             if not atlas and not file then return false end
-            if not btn.ubermocDarkOrig then
+            if not H.note[btn].ubermocDarkOrig then
                 local cr, cg, cb, ca = state:GetVertexColor()
-                btn.ubermocDarkOrig = { cr or 1, cg or 1, cb or 1, ca or 1 }
+                H.note[btn].ubermocDarkOrig = { cr or 1, cg or 1, cb or 1, ca or 1 }
             end
-            local ic = btn.ubermocIcon
+            local ic = H.note[btn].ubermocIcon
             if not ic then
                 ic = btn:CreateTexture(nil, "ARTWORK", nil, 1)
                 ic.mask = btn:CreateMaskTexture()
                 ic.mask:SetTexture("Interface\\BUTTONS\\WHITE8X8", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
                 ic:AddMaskTexture(ic.mask)
-                btn.ubermocIcon = ic
+                H.note[btn].ubermocIcon = ic
                 hooksecurefunc(state, "SetAtlas", function(_, a)
-                    if btn.ubermocDarkOwner and a then pcall(ic.SetAtlas, ic, a) end
+                    if H.note[btn].ubermocDarkOwner and a then pcall(ic.SetAtlas, ic, a) end
                 end)
             end
             if atlas then ic:SetAtlas(atlas)
@@ -5755,17 +5760,17 @@ do
             ic.mask:SetPoint("TOPLEFT", state, "TOPLEFT", inset, -inset)
             ic.mask:SetPoint("BOTTOMRIGHT", state, "BOTTOMRIGHT", -inset, inset)
             ic:Show()
-            local o = btn.ubermocDarkOrig
+            local o = H.note[btn].ubermocDarkOrig
             -- Docked buttons lose the drawn rim entirely (only the icon centre stays); dark mode just tints it.
             state:SetVertexColor((o[1]) * (r or 0.1), (o[2]) * (g or r or 0.1), (o[3]) * (b or r or 0.1), owner == "dock" and 0 or o[4])
-            btn.ubermocDarkOwner = owner
+            H.note[btn].ubermocDarkOwner = owner
             return true
         end
-        if btn.ubermocDarkOwner == owner then
-            local o = btn.ubermocDarkOrig
+        if H.note[btn].ubermocDarkOwner == owner then
+            local o = H.note[btn].ubermocDarkOrig
             if o then state:SetVertexColor(o[1], o[2], o[3], o[4]) end
-            if btn.ubermocIcon then btn.ubermocIcon:Hide() end
-            btn.ubermocDarkOwner = nil
+            if H.note[btn].ubermocIcon then H.note[btn].ubermocIcon:Hide() end
+            H.note[btn].ubermocDarkOwner = nil
         end
         return true
     end
@@ -5791,8 +5796,8 @@ do
             local okD, did = pcall(UbermocUIAPI.darkenButton, pair[1], dk, "dock", 0.04)
             local fr = pair[2]
             if okD and did and dk and type(fr) == "table" then
-                if fr.ubermocDockBorder then fr.ubermocDockBorder:Hide() end
-                if fr.ubermocDockOver then fr.ubermocDockOver:Hide() end
+                if H.note[fr].ubermocDockBorder then H.note[fr].ubermocDockBorder:Hide() end
+                if H.note[fr].ubermocDockOver then H.note[fr].ubermocDockOver:Hide() end
             end
         end
     end
@@ -5860,10 +5865,10 @@ do
         for _, fr in ipairs({ getFrame("MinimapCluster.DielFrame"), _G.AddonCompartmentFrame }) do
             if type(fr) == "table" then
                 if want then
-                    fr.ubermocStripHid = true
+                    H.note[fr].ubermocStripHid = true
                     pcall(holdHidden, fr, true)
-                elseif fr.ubermocStripHid then
-                    fr.ubermocStripHid = nil
+                elseif H.note[fr].ubermocStripHid then
+                    H.note[fr].ubermocStripHid = nil
                     pcall(holdHidden, fr, false)
                 end
             end
@@ -6144,56 +6149,56 @@ do
         if frame.GetChildren then for _, ch in ipairs({ frame:GetChildren() }) do grab(ch) end end
         for _, fs in ipairs(list) do
             if on then
-                if not fs.ubermocFont then fs.ubermocFont = { fs:GetFont() } end
+                if not H.note[fs].ubermocFont then H.note[fs].ubermocFont = { fs:GetFont() } end
                 local f, sz = fs:GetFont()
                 if f then UbermocUIAPI.shade(fs, f, sz) else UbermocUIAPI.shade(fs) end
-            elseif fs.ubermocFont then
-                local o = fs.ubermocFont
+            elseif H.note[fs].ubermocFont then
+                local o = H.note[fs].ubermocFont
                 if o[1] then fs:SetFont(o[1], o[2], o[3]) end
                 fs:SetShadowOffset(0, 0)
-                fs.ubermocFont = nil
+                H.note[fs].ubermocFont = nil
             end
         end
-        if frame.ubermocBack then frame.ubermocBack:Hide() end
+        if H.note[frame].ubermocBack then H.note[frame].ubermocBack:Hide() end
     end
 
     -- Moves a Blizzard frame to a spot inside the minimap, or puts it back where Blizzard had it.
     local function place(frame, c)
         if type(frame) ~= "table" or not frame.SetPoint or not Minimap then return end
-        if not frame.ubermocMMPts then
+        if not H.note[frame].ubermocMMPts then
             local pts = {}
             for i = 1, frame:GetNumPoints() do pts[i] = { frame:GetPoint(i) } end
-            frame.ubermocMMPts = pts
-            frame.ubermocMMLevel = { frame:GetFrameStrata(), frame:GetFrameLevel() }
+            H.note[frame].ubermocMMPts = pts
+            H.note[frame].ubermocMMLevel = { frame:GetFrameStrata(), frame:GetFrameLevel() }
             hooksecurefunc(frame, "SetPoint", function(self)
-                local spec = self.ubermocMMSpec
-                if self.ubermocMMBusy or not spec then return end
-                self.ubermocMMBusy = true
+                local spec = H.note[self].ubermocMMSpec
+                if H.note[self].ubermocMMBusy or not spec then return end
+                H.note[self].ubermocMMBusy = true
                 self:ClearAllPoints()
                 self:SetPoint(spec.point, Minimap, spec.point, spec.x, spec.y)
-                self.ubermocMMBusy = false
+                H.note[self].ubermocMMBusy = false
             end)
         end
         if c.move then
             local point = (c.v == "BOTTOM" and "BOTTOM" or "TOP") .. (c.h == "LEFT" and "LEFT" or (c.h == "RIGHT" and "RIGHT" or ""))
-            frame.ubermocMMSpec = { point = point, x = c.x, y = c.y }
-            frame.ubermocMMBusy = true
+            H.note[frame].ubermocMMSpec = { point = point, x = c.x, y = c.y }
+            H.note[frame].ubermocMMBusy = true
             frame:ClearAllPoints()
             frame:SetPoint(point, Minimap, point, c.x, c.y)
-            frame.ubermocMMBusy = false
+            H.note[frame].ubermocMMBusy = false
             pcall(frame.SetFrameStrata, frame, "MEDIUM")
             pcall(frame.SetFrameLevel, frame, Minimap:GetFrameLevel() + 12)
-            frame.ubermocMMMoved = true
+            H.note[frame].ubermocMMMoved = true
             pcall(readable, frame, true)
-        elseif frame.ubermocMMMoved then
-            frame.ubermocMMSpec = nil
-            frame.ubermocMMBusy = true
+        elseif H.note[frame].ubermocMMMoved then
+            H.note[frame].ubermocMMSpec = nil
+            H.note[frame].ubermocMMBusy = true
             frame:ClearAllPoints()
-            for _, pt in ipairs(frame.ubermocMMPts) do frame:SetPoint(pt[1], pt[2], pt[3], pt[4], pt[5]) end
-            frame.ubermocMMBusy = false
-            pcall(frame.SetFrameStrata, frame, frame.ubermocMMLevel[1])
-            pcall(frame.SetFrameLevel, frame, frame.ubermocMMLevel[2])
-            frame.ubermocMMMoved = nil
+            for _, pt in ipairs(H.note[frame].ubermocMMPts) do frame:SetPoint(pt[1], pt[2], pt[3], pt[4], pt[5]) end
+            H.note[frame].ubermocMMBusy = false
+            pcall(frame.SetFrameStrata, frame, H.note[frame].ubermocMMLevel[1])
+            pcall(frame.SetFrameLevel, frame, H.note[frame].ubermocMMLevel[2])
+            H.note[frame].ubermocMMMoved = nil
             pcall(readable, frame, false)
         end
     end
@@ -6201,32 +6206,32 @@ do
     -- Nudges a Blizzard frame by an offset from wherever Blizzard put it (mail icon, addon square, sun/moon).
     function UbermocUIAPI.nudge(frame, c)
         if type(frame) ~= "table" or not frame.SetPoint or not c then return end
-        if type(frame.ubermocNudgePts) ~= "table" then
+        if type(H.note[frame].ubermocNudgePts) ~= "table" then
             local pts = {}
             for i = 1, tonumber(frame:GetNumPoints()) or 0 do pts[i] = { frame:GetPoint(i) } end
-            frame.ubermocNudgePts = pts
+            H.note[frame].ubermocNudgePts = pts
             hooksecurefunc(frame, "SetPoint", function(self)
-                if self.ubermocNudgeBusy or not self.ubermocNudge then return end
-                self.ubermocNudgeBusy = true
-                local off = self.ubermocNudge
+                if H.note[self].ubermocNudgeBusy or not H.note[self].ubermocNudge then return end
+                H.note[self].ubermocNudgeBusy = true
+                local off = H.note[self].ubermocNudge
                 local fresh = {}
                 for i = 1, tonumber(self:GetNumPoints()) or 0 do fresh[i] = { self:GetPoint(i) } end
                 -- Blizzard moved it: remember its new home and re-apply our offset on top.
-                self.ubermocNudgePts = fresh
+                H.note[self].ubermocNudgePts = fresh
                 self:ClearAllPoints()
                 for _, pt in ipairs(fresh) do self:SetPoint(pt[1], pt[2], pt[3], (pt[4] or 0) + off[1], (pt[5] or 0) + off[2]) end
-                self.ubermocNudgeBusy = false
+                H.note[self].ubermocNudgeBusy = false
             end)
         end
         local x, y = c.x or 0, c.y or 0
         if InCombatLockdown() and frame.IsProtected and frame:IsProtected() then return end
-        frame.ubermocNudgeBusy = true
+        H.note[frame].ubermocNudgeBusy = true
         frame:ClearAllPoints()
-        for _, pt in ipairs(frame.ubermocNudgePts) do
+        for _, pt in ipairs(H.note[frame].ubermocNudgePts) do
             frame:SetPoint(pt[1], pt[2], pt[3], (pt[4] or 0) + x, (pt[5] or 0) + y)
         end
-        frame.ubermocNudgeBusy = false
-        frame.ubermocNudge = (x ~= 0 or y ~= 0) and { x, y } or nil
+        H.note[frame].ubermocNudgeBusy = false
+        H.note[frame].ubermocNudge = (x ~= 0 or y ~= 0) and { x, y } or nil
     end
 
     local function zoneColor()
@@ -6444,11 +6449,11 @@ do
         flyout:SetSize(pad * 2 + cols * cell - (cell - 32), pad * 2 + rows * cell - (cell - 32))
         for i, btn in ipairs(list) do
             local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
-            btn.ubermocBoxSpec = { x = pad + col * cell, y = -pad - row * cell }
-            btn.ubermocBoxBusy = true
+            H.note[btn].ubermocBoxSpec = { x = pad + col * cell, y = -pad - row * cell }
+            H.note[btn].ubermocBoxBusy = true
             btn:ClearAllPoints()
-            btn:SetPoint("TOPLEFT", flyout, "TOPLEFT", btn.ubermocBoxSpec.x, btn.ubermocBoxSpec.y)
-            btn.ubermocBoxBusy = false
+            btn:SetPoint("TOPLEFT", flyout, "TOPLEFT", H.note[btn].ubermocBoxSpec.x, H.note[btn].ubermocBoxSpec.y)
+            H.note[btn].ubermocBoxBusy = false
         end
     end
 
@@ -6457,15 +6462,15 @@ do
         local pts = {}
         for i = 1, tonumber(btn:GetNumPoints()) or 0 do pts[i] = { btn:GetPoint(i) } end
         boxed[btn] = { parent = btn:GetParent(), pts = pts, strata = btn:GetFrameStrata(), level = btn:GetFrameLevel() }
-        if not btn.ubermocBoxHooked then
-            btn.ubermocBoxHooked = true
+        if not H.note[btn].ubermocBoxHooked then
+            H.note[btn].ubermocBoxHooked = true
             hooksecurefunc(btn, "SetPoint", function(self)
-                local spec = self.ubermocBoxSpec
-                if not spec or self.ubermocBoxBusy or not boxed[self] or not flyout then return end
-                self.ubermocBoxBusy = true
+                local spec = H.note[self].ubermocBoxSpec
+                if not spec or H.note[self].ubermocBoxBusy or not boxed[self] or not flyout then return end
+                H.note[self].ubermocBoxBusy = true
                 self:ClearAllPoints()
                 self:SetPoint("TOPLEFT", flyout, "TOPLEFT", spec.x, spec.y)
-                self.ubermocBoxBusy = false
+                H.note[self].ubermocBoxBusy = false
             end)
         end
         btn:SetParent(flyout)
@@ -6478,12 +6483,12 @@ do
         local info = boxed[btn]
         if not info then return end
         boxed[btn] = nil
-        btn.ubermocBoxSpec = nil
-        btn.ubermocBoxBusy = true
+        H.note[btn].ubermocBoxSpec = nil
+        H.note[btn].ubermocBoxBusy = true
         pcall(btn.SetParent, btn, info.parent)
         btn:ClearAllPoints()
         for _, pt in ipairs(info.pts) do btn:SetPoint(pt[1], pt[2], pt[3], pt[4], pt[5]) end
-        btn.ubermocBoxBusy = false
+        H.note[btn].ubermocBoxBusy = false
         pcall(btn.SetFrameStrata, btn, info.strata)
         pcall(btn.SetFrameLevel, btn, info.level)
         if btn:GetName() and btn:GetName():find("^LibDBIcon10_") then pcall(btn.RegisterForDrag, btn, "LeftButton") end
@@ -6720,8 +6725,8 @@ do
                 boxBtn.bg:Show()
             end
         end
-        if boxBtn.ubermocRound ~= (c.round and true or false) then
-            boxBtn.ubermocRound = c.round and true or false
+        if H.note[boxBtn].ubermocRound ~= (c.round and true or false) then
+            H.note[boxBtn].ubermocRound = c.round and true or false
             pcall(function()
                 if not boxBtn.mask then
                     boxBtn.mask = boxBtn:CreateMaskTexture()
@@ -6729,7 +6734,7 @@ do
                     boxBtn.mask:SetAllPoints(boxBtn)
                 end
                 for _, t in ipairs({ boxBtn.edge, boxBtn.bg, boxBtn.icon, boxBtn.hl }) do
-                    if boxBtn.ubermocRound then t:AddMaskTexture(boxBtn.mask) else t:RemoveMaskTexture(boxBtn.mask) end
+                    if H.note[boxBtn].ubermocRound then t:AddMaskTexture(boxBtn.mask) else t:RemoveMaskTexture(boxBtn.mask) end
                 end
             end)
         end
@@ -6771,7 +6776,7 @@ do
 
     -- Square minimap: put addon buttons exactly on the square's edge, following their own angle.
     local function snapButton(b)
-        if not UbermocUIDB.squareMinimap or boxed[b] or b.ubermocSnapBusy or not Minimap then return end
+        if not UbermocUIDB.squareMinimap or boxed[b] or H.note[b].ubermocSnapBusy or not Minimap then return end
         local db = b.db
         local ang = db and tonumber(db.minimapPos)
         if not ang or (db.lockalign) then return end
@@ -6781,10 +6786,10 @@ do
         if m == 0 then return end
         c, s = c / m, s / m
         local r = (Minimap:GetWidth() or 140) / 2
-        b.ubermocSnapBusy = true
+        H.note[b].ubermocSnapBusy = true
         b:ClearAllPoints()
         b:SetPoint("CENTER", Minimap, "CENTER", c * r, s * r)
-        b.ubermocSnapBusy = false
+        H.note[b].ubermocSnapBusy = false
     end
 
     local function alignAddonButtons()
@@ -6793,8 +6798,8 @@ do
         for _, n in ipairs(lib:GetButtonList()) do
             local b = _G["LibDBIcon10_" .. n]
             if type(b) == "table" and b.SetPoint then
-                if not b.ubermocSnapHooked then
-                    b.ubermocSnapHooked = true
+                if not H.note[b].ubermocSnapHooked then
+                    H.note[b].ubermocSnapHooked = true
                     hooksecurefunc(b, "SetPoint", function(self) snapButton(self) end)
                 end
                 pcall(snapButton, b)
@@ -7296,7 +7301,7 @@ do
             local lab = newLabel(sc, text, 40, y + 2)
             local s = makeSlider(sc, 140, min, max, step or 1, fmt or px, function(v) mm()[group][field] = v; mmApply() end)
             s:SetPoint("TOPLEFT", 240, y)
-            s.ubermocLabel = lab
+            H.note[s].ubermocLabel = lab
             ctl[key] = s
             y = y - 38
         end
@@ -7314,7 +7319,7 @@ do
             UbermocUIAPI.flatButton(bt)
             local t = bt:CreateTexture(nil, "ARTWORK")
             t:SetPoint("TOPLEFT", 4, -4); t:SetPoint("BOTTOMRIGHT", -4, 4)
-            bt.ubermocLabel = lab
+            H.note[bt].ubermocLabel = lab
             bt.paint = function() local r, g, b = get(); t:SetColorTexture(r, g, b, 1) end
             bt:SetScript("OnClick", function()
                 local r, g, b = get()
@@ -7357,7 +7362,7 @@ do
             local lab = newLabel(sc, text, 40, y + 2)
             local s = makeSlider(sc, 140, 8, 30, 1, px, function(v) set(v); repaint() end)
             s:SetPoint("TOPLEFT", 240, y)
-            s.ubermocLabel = lab
+            H.note[s].ubermocLabel = lab
             s.get = get
             H.sliderDefault(s, 12)
             ctl[key] = s
@@ -7412,7 +7417,7 @@ do
                 local lab = newLabel(sc, text, 40, y + 2)
                 local s = makeSlider(sc, 140, min, max, 1, px, function(v) miniDB()[field] = v; repaint() end)
                 s:SetPoint("TOPLEFT", 240, y)
-                s.ubermocLabel = lab
+                H.note[s].ubermocLabel = lab
                 s.get = function() return miniDB()[field] or def end
                 H.sliderDefault(s, def)
                 ctl[key] = s
@@ -7782,7 +7787,8 @@ local chatHooked = {}
 hookChatFrames = function()
     for i = 1, (NUM_CHAT_WINDOWS or 10) do
         local f = _G["ChatFrame" .. i]
-        if f and f.AddMessage and not chatHooked[f] then
+        -- not the combat log (window 2, as the game's own IsCombatLog has it): its lines kept a faded chat open all fight
+        if f and f.AddMessage and not chatHooked[f] and i ~= 2 then
             chatHooked[f] = true
             hooksecurefunc(f, "AddMessage", onChatMessage)
         end
@@ -8114,10 +8120,10 @@ SlashCmdList["UBERMOCUI"] = function(msg)
         show("health fraction", function() return healthFraction(unit) end)
         show("gradient mode", function()
             if not uf then return "no unit frame" end
-            local c = uf.ubermocMissClip
+            local c = H.note[uf].ubermocMissClip
             if healthFraction(unit) then return "numbers (coloured letters)" end
             if not c then return "hidden health, layer not created (name-only off, or gradient off?)" end
-            return "hidden health, layer " .. (c:IsShown() and "on" or "off") .. (uf.ubermocMissErr and (", error: " .. uf.ubermocMissErr) or "")
+            return "hidden health, layer " .. (c:IsShown() and "on" or "off") .. (H.note[uf].ubermocMissErr and (", error: " .. H.note[uf].ubermocMissErr) or "")
         end)
         show("nameplate debuff container error", function() return tostring(UbermocUIAPI.npAuraError or "none") end)
         show("name-only on (friendly / enemy)", function() return tostring(UbermocUIDB.nameplates.friendly.look.nameOnly) .. " / " .. tostring(UbermocUIDB.nameplates.enemy.look.nameOnly) end)
@@ -8322,8 +8328,8 @@ function UbermocUIAPI.syncMapScale()
             local pe = parent and parent.GetEffectiveScale and parent:GetEffectiveScale()
             if type(pe) == "number" and pe > 0 then
                 local ms = me / pe
-                if math.abs((f.ubermocMapScale or 0) - ms) > 0.0005 then
-                    f.ubermocMapScale = ms
+                if math.abs((H.note[f].ubermocMapScale or 0) - ms) > 0.0005 then
+                    H.note[f].ubermocMapScale = ms
                     pcall(f.SetScale, f, ms)
                 end
                 last = ms
@@ -8340,8 +8346,8 @@ function UbermocUIAPI.fitEditBox()
     if not (sel and sel.SetPoint) then return end
     local editing = EditModeManagerFrame and EditModeManagerFrame:IsShown()
     if not editing then
-        if sel.ubermocFit then
-            sel.ubermocFit = nil
+        if H.note[sel].ubermocFit then
+            H.note[sel].ubermocFit = nil
             sel:ClearAllPoints()
             sel:SetAllPoints(cl)
         end
@@ -8369,8 +8375,8 @@ function UbermocUIAPI.fitEditBox()
     local k = sel:GetEffectiveScale() / ues
     local pad = 4
     local key = string.format("%d:%d:%d:%d:%.3f", L, B, R, T, k)
-    if sel.ubermocFit == key then return end
-    sel.ubermocFit = key
+    if H.note[sel].ubermocFit == key then return end
+    H.note[sel].ubermocFit = key
     sel:ClearAllPoints()
     sel:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", (L - pad) / k, (B - pad) / k)
     sel:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", (R + pad) / k, (T + pad) / k)
@@ -8455,7 +8461,7 @@ function UbermocUIAPI.setActive(w, on)
         if w.SetAlpha then w:SetAlpha(on and 1 or 0.4) end
         if w.label and w.label.SetAlpha then w.label:SetAlpha(on and 1 or 0.4) end
     end
-    if w.ubermocLabel and w.ubermocLabel.SetAlpha then w.ubermocLabel:SetAlpha(on and 1 or 0.4) end
+    if H.note[w].ubermocLabel and H.note[w].ubermocLabel.SetAlpha then H.note[w].ubermocLabel:SetAlpha(on and 1 or 0.4) end
 end
 
 -- WoW's frames that a halo frame replaces are see-through; this also stops them taking clicks, out of

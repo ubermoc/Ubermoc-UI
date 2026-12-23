@@ -131,7 +131,7 @@ local function updatePlate(plate, d)
                 if r.ready then
                     local sig = curSig or ""   -- worked out once per refresh, not for every plate
                     if r.sig ~= sig then r.sig = sig; styleRing(r, d) end
-                    place(r, d, uf.ubermocPct, bar)
+                    place(r, d, API.note[uf].ubermocPct, bar)
                     local okT, _, _, scaled = pcall(UnitDetailedThreatSituation, "player", unit)
                     if okT and (type(scaled) == "number" or isSecret(scaled)) then
                         r.bar:SetMinMaxValues(0, 100)
@@ -213,7 +213,7 @@ function API.buildThreatPlateOptions(parent, y)
         local lab = API.newLabel(parent, label, 40, y)
         local s = API.makeSlider(parent, 150, min, max, 1, px, function(v) DB()[key] = v; changed() end)
         s:SetPoint("TOPLEFT", 240, y)
-        s.ubermocLabel = lab
+        API.note[s].ubermocLabel = lab
         sliders[key] = s
         y = y - 36
     end

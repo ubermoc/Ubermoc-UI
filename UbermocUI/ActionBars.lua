@@ -132,7 +132,7 @@ local function virtualFor(id, cmd, key, prefix)
     local f = virt[id]
     if not f then
         f = CreateFrame("Frame", nil, ensureRoot())
-        f.ubermocVirtual = true
+        API.note[f].ubermocVirtual = true
         f.icon = f:CreateTexture(nil, "ARTWORK")
         f.icon:SetAllPoints()
         f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -185,11 +185,11 @@ local function virtualFor(id, cmd, key, prefix)
     f.key, f.prefix = key, prefix
     if f.cmd ~= cmd then
         f.cmd = cmd
-        f.ubermocEmpty = (cmd == "")
-        f.ubermocMod = cmd:find("^MOD:") and true or false
-        if f.ubermocEmpty then
+        API.note[f].ubermocEmpty = (cmd == "")
+        API.note[f].ubermocMod = cmd:find("^MOD:") and true or false
+        if API.note[f].ubermocEmpty then
             f.icon:SetTexture(nil); f.name:SetText("")
-        elseif f.ubermocMod then
+        elseif API.note[f].ubermocMod then
             f.icon:SetTexture(nil)
             f.name:ClearAllPoints(); f.name:SetPoint("CENTER")
             f.name:SetText(cmd:sub(5))
@@ -266,7 +266,7 @@ end
 
 local ghost
 startDrag = function(src)
-    if InCombatLockdown() or src.ubermocEmpty or src.ubermocMod then return end
+    if InCombatLockdown() or API.note[src].ubermocEmpty or API.note[src].ubermocMod then return end
     if not ghost then
         ghost = CreateFrame("Frame", nil, UIParent)
         ghost:SetFrameStrata("TOOLTIP")
@@ -293,7 +293,7 @@ endDrag = function(src)
     src:SetAlpha(1)
     if InCombatLockdown() then return end
     local sl, L = slotUnderMouse(src)
-    if not sl or (sl.btn.ubermocMod) then return end
+    if not sl or (API.note[sl.btn].ubermocMod) then return end
     local a, b = src.prefix .. src.key, L.prefix .. sl.key
     if a == b then return end
     local ca, cb = GetBindingAction(a) or "", GetBindingAction(b) or ""
@@ -311,7 +311,7 @@ local function dropMsg(t)
     if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffUbermoc UI:|r " .. t) end
 end
 receiveDrop = function(dst)
-    if not (GetCursorInfo and GetCursorInfo()) or dst.ubermocMod then return end
+    if not (GetCursorInfo and GetCursorInfo()) or API.note[dst].ubermocMod then return end
     if InCombatLockdown() then dropMsg("Can't change binds in combat."); return end
     -- First pass takes a free button on a bar that is showing; the second takes one on any bar.
     for pass = 1, 1 do
@@ -644,7 +644,7 @@ local function release(btn)
         end
         if btn.HotKey and btn.HotKey.SetAlpha then btn.HotKey:SetAlpha(1) end
     end)
-    if btn.ubermocVirtual then btn:Hide(); return end
+    if API.note[btn].ubermocVirtual then btn:Hide(); return end
     -- The game's bar layout is asked to run again only outside combat: from addon code it repositions the protected
     -- main bar, which the game refuses in combat ("MainActionBar:SetPointBase" blocked).
     local bar = st.bar
@@ -680,7 +680,7 @@ end
 local function slotEmpty(s)
     local act = s.btn.action
     if not act and s.btn.GetAttribute then act = s.btn:GetAttribute("action") end
-    local empty = s.btn.ubermocEmpty and true or false
+    local empty = API.note[s.btn].ubermocEmpty and true or false
     if act and HasAction then
         local okH, has = pcall(HasAction, act)
         empty = okH and not has

@@ -104,8 +104,8 @@ local function apply(o)
     local on = o.enabled ~= false
     if on and g.style ~= "none" and (g.strength or 0) > 0 then
         local t = o.pat
-        if t.ubermocStyle ~= g.style then
-            t.ubermocStyle = g.style
+        if API.note[t].ubermocStyle ~= g.style then
+            API.note[t].ubermocStyle = g.style
             t:SetTexture(PATHS[g.style], "REPEAT", "REPEAT")
         end
         t:ClearAllPoints(); t:SetPoint("CENTER", o.anchor, "CENTER"); t:SetSize(size, size)
@@ -325,7 +325,7 @@ local function buildPage()
         local lab = API.newLabel(parent, label, 32, yy - 6)   -- level with the middle of the control
         local s = API.makeSlider(parent, 150, min, max, 1, fmt, fn)
         s:SetPoint("TOPLEFT", 260, yy)
-        s.ubermocLabel = lab
+        API.note[s].ubermocLabel = lab
         return s
     end
     local function check(parent, label, yy, fn) return API.newCheck(parent, label, 8, yy, function(v) fn(v); panel.refresh() end) end

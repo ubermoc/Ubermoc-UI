@@ -191,14 +191,14 @@ local function Group(SP)
         b:SetAttribute("*type2", "togglemenu")
         b:RegisterForClicks("AnyUp")
         b:SetScript("OnEnter", function(self)
-            C.ubermocHover = true
+            API.note[C].ubermocHover = true
             if UnitExists(s.unit) then
                 GameTooltip_SetDefaultAnchor(GameTooltip, self)
                 GameTooltip:SetUnit(s.unit)
                 GameTooltip:Show()
             end
         end)
-        b:SetScript("OnLeave", function() C.ubermocHover = false; GameTooltip:Hide() end)
+        b:SetScript("OnLeave", function() API.note[C].ubermocHover = false; GameTooltip:Hide() end)
         b:Hide()
         s.click = b
         s:Hide()

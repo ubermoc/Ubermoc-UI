@@ -2,7 +2,7 @@
 
 Every change is released as its own version. When the user says "push", "commit" or "release", do all of this without asking again:
 
-1. Make the change in `UbermocUI/`.
+1. Make the change in `UbermocUI/`. Run `python3 tests/smoke_test.py` (needs `pip install lupa`): it loads the addon into a stand-in game and must end with ALL TESTS PASSED. Add a case for what you fixed. Notes about the game's frames go in `UbermocUIAPI.note[frame]`, never on the frame.
 2. Bump `## Version` in `UbermocUI/UbermocUI.toc` and add the entry at the top of `CHANGELOG.txt` (`UbermocUI N`, then `- Changed/Fixed: ...` lines).
 3. Commit as `N: short summary` and push `main`.
 4. Tag `vN` and push the tag.

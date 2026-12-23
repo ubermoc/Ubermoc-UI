@@ -1800,13 +1800,23 @@ local UNIT_EVENTS = { "UNIT_TARGET", "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWE
                       "UNIT_NAME_UPDATE", "UNIT_PORTRAIT_UPDATE", "UNIT_AURA", "UNIT_CONNECTION", "UNIT_SPELLCAST_START",
                       "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP",
                       "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_FAILED" }
-local dirty = true
-local function markDirty() dirty = true end
+-- dirty: anything may have changed, look at every frame. changed: only these units' health, power, name ... did, draw those again; who is on
+-- the screen and who is hidden is looked at five times a second anyway (one power tick used to redraw every single and party frame).
+local dirty, changed = true, {}
+local function drawChanged()
+    local d = DB()
+    for u in pairs(changed) do
+        changed[u] = nil
+        local f = frames[u] or fixedF[u]
+        if f and f:IsShown() and UnitExists(u) then pcall(fill, f, u, d) end
+    end
+end
+API.targetFrameDrawChanged = drawChanged      -- for the tests
 for _, pair in ipairs({ { "target", "focus" }, { "targettarget", "focustarget" }, { "player", "pet" }, { "party1", "party2" }, { "party3", "party4" } }) do
     local l = CreateFrame("Frame")
     for _, e in ipairs(UNIT_EVENTS) do pcall(l.RegisterUnitEvent, l, e, pair[1], pair[2]) end
     l:SetScript("OnEvent", function(_, event, unit, info)
-        dirty = true
+        if event == "UNIT_TARGET" or not unit then dirty = true else changed[unit] = true end
         if event == "UNIT_AURA" and unit then pcall(trackAura, unit, info) end
     end)
 end
@@ -1835,9 +1845,11 @@ ev:SetScript("OnUpdate", function(_, dt)
     if (dirty and acc >= 0.05) or acc >= 0.2 then
         dirty = false
         acc, castAcc = 0, 0
+        wipe(changed)
         pcall(update)
     elseif castAcc >= 0.05 then
         castAcc = 0
+        if next(changed) then drawChanged() end
         local d = DB()
         for _, u in ipairs(UNITS) do
             local f = frames[u]

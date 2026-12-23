@@ -1,3 +1,12 @@
+UbermocUI 1.0.125
+- Fixed: "Right stick moves the mouse when a menu is open" had no effect. It works now. The game's own controller interface is left the way you have it.
+- Fixed: the game cursor's click buttons stayed switched off for a whole fight when a window was open as it began.
+- Fixed: combat log lines no longer bring back a faded chat window.
+- Changed: everything the addon remembers about the game's frames (nameplates, minimap parts, menu bar, Edit Mode pieces) is kept in its own table, not written on the frames, which could cause "action blocked" errors.
+- Performance: a health or power change redraws only that unit's floating frame, not all of them.
+- Performance: the list of open windows is one table used again and again, not a new one ten times a second.
+- The description no longer offers Midnight: this addon is for Forever.
+
 UbermocUI 1.0.124
 - Fixed: "Reset all key binds to Blizzard's defaults" and "Reset everything to defaults" did not reset any key bind. They do now.
 - Fixed: an Xbox controller over Bluetooth ("Xbox Wireless Controller") was taken for a PlayStation one and got its button pictures.

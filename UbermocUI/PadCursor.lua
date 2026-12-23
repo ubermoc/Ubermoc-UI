@@ -87,24 +87,29 @@ function P.OwnReason()
 end
 
 -- The game's windows that are open, as a list of their top frames.
-function P.OpenWindows()
-    local list, seen = {}, {}
-    local function add(frame)
-        -- (visible, not just shown: the game's gossip and quest windows are kept inside a hidden frame while our dialogue
-        -- is up, and they still count as shown)
-        if shown(frame) and frame.IsVisible and frame:IsVisible() and not seen[frame] then
-            seen[frame] = true
-            list[#list + 1] = frame
-        end
+-- The list is one table used over and over (this is asked ten times a second, also with nothing open): read it, don't keep it.
+local openList, openSeen, NO_FRAMES = {}, {}, {}
+local BAG_NAMES = {}
+for i = 1, 13 do BAG_NAMES[i] = "ContainerFrame" .. i end
+local function add(frame)
+    -- (visible, not just shown: the game's gossip and quest windows are kept inside a hidden frame while our dialogue
+    -- is up, and they still count as shown)
+    if shown(frame) and frame.IsVisible and frame:IsVisible() and not openSeen[frame] then
+        openSeen[frame] = true
+        openList[#openList + 1] = frame
     end
-    for _, name in ipairs(UISpecialFrames or {}) do
+end
+function P.OpenWindows()
+    local list = openList
+    for i = #list, 1, -1 do openSeen[list[i]] = nil; list[i] = nil end
+    for _, name in ipairs(UISpecialFrames or NO_FRAMES) do
         if not isOwnName(name) then add(_G[name]) end
     end
     for _, side in ipairs(PANELS) do
         if GetUIPanel then add(GetUIPanel(side)) end
     end
     for _, name in ipairs(FIXED_FRAMES) do add(_G[name]) end
-    for i = 1, 13 do add(_G["ContainerFrame" .. i]) end
+    for i = 1, 13 do add(_G[BAG_NAMES[i]]) end
     return list
 end
 
@@ -654,6 +659,7 @@ end
 -- Combat starts: the buttons are the abilities again and, unless it is switched off, every window closes.
 local function onCombatStart()
     syncInput(false)
+    manageClicks(false)      -- now, while settings can still be changed: later the fight would keep the game cursor's clicks switched off
     if not P.closeOnCombat() then return end
     if API.win and shown(API.win) then pcall(API.win.Hide, API.win) end
     if CloseMenus then secure(CloseMenus) end

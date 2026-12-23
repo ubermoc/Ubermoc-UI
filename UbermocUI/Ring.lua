@@ -405,14 +405,14 @@ local function buildPet(unit, name)
     c:SetAttribute("*type2", "togglemenu")
     c:RegisterForClicks("AnyUp")
     c:SetScript("OnEnter", function(self)
-        P.ubermocHover = true
+        API.note[P].ubermocHover = true
         if UnitExists("pet") then
             GameTooltip_SetDefaultAnchor(GameTooltip, self)
             GameTooltip:SetUnit("pet")
             GameTooltip:Show()
         end
     end)
-    c:SetScript("OnLeave", function() P.ubermocHover = false; GameTooltip:Hide() end)
+    c:SetScript("OnLeave", function() API.note[P].ubermocHover = false; GameTooltip:Hide() end)
     c:Hide()
     P.click = c
     return P
@@ -536,12 +536,12 @@ local function holdDefaults()
                 -- Player and pet: parked under a hidden frame, so the game's frame cannot show itself again.
                 if spec[3] or spec[1] == "PetFrame" then
                     if on then
-                        if not f.ubermocOrigParent then f.ubermocOrigParent = f:GetParent() end
+                        if not API.note[f].ubermocOrigParent then API.note[f].ubermocOrigParent = f:GetParent() end
                         if not hiddenParent then hiddenParent = CreateFrame("Frame"); hiddenParent:Hide() end
                         pcall(f.SetParent, f, hiddenParent)
-                    elseif f.ubermocOrigParent then
-                        pcall(f.SetParent, f, f.ubermocOrigParent)
-                        f.ubermocOrigParent = nil
+                    elseif API.note[f].ubermocOrigParent then
+                        pcall(f.SetParent, f, API.note[f].ubermocOrigParent)
+                        API.note[f].ubermocOrigParent = nil
                     end
                 end
             end
@@ -1002,7 +1002,7 @@ local function buildPage(c)
         local lab = API.newLabel(p, text, 40, y)
         local s = API.makeSlider(p, 150, min, max, step, fmt, function(v) D[key] = v; L() end)
         s:SetPoint("TOPLEFT", 260, y)
-        s.ubermocLabel = lab
+        API.note[s].ubermocLabel = lab
         sliders[key] = s
     end
     check("Show the " .. c.what .. " halo frame", -110, "on")
@@ -1417,14 +1417,14 @@ local function setup(c)
     cb:RegisterForClicks("AnyUp")
     local myR = R
     cb:SetScript("OnEnter", function(self)
-        myR.ubermocHover = true
+        API.note[myR].ubermocHover = true
         if unit == "player" or UnitExists(unit) then
             GameTooltip_SetDefaultAnchor(GameTooltip, self)
             GameTooltip:SetUnit(unit)
             GameTooltip:Show()
         end
     end)
-    cb:SetScript("OnLeave", function() myR.ubermocHover = false; GameTooltip:Hide() end)
+    cb:SetScript("OnLeave", function() API.note[myR].ubermocHover = false; GameTooltip:Hide() end)
     cb:Hide()
     R.click = cb
     rings.health = newOrb()

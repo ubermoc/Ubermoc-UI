@@ -3441,7 +3441,7 @@ activate = function(manual)
     if #nodes == 0 then return false, "no buttons found" end
     cursor.active = true
     cursor.input:EnableKeyboard(true)
-    if not InCombatLockdown() then cursor.input.ubermocProp = true; cursor.input:SetPropagateKeyboardInput(true) end
+    if not InCombatLockdown() then API.note[cursor.input].ubermocProp = true; cursor.input:SetPropagateKeyboardInput(true) end
     setPadBindings(true)
     refreshNodes()
     return true
@@ -4041,8 +4041,8 @@ local function buildCursor()
             elseif key == "ENTER" then clickNode("LeftButton"); handled = true end
         end
         -- Protected in combat: touching it there raises ADDON_ACTION_BLOCKED, so leave it alone then.
-        if not InCombatLockdown() and self.ubermocProp ~= (not handled) then
-            self.ubermocProp = not handled
+        if not InCombatLockdown() and API.note[self].ubermocProp ~= (not handled) then
+            API.note[self].ubermocProp = not handled
             self:SetPropagateKeyboardInput(not handled)
         end
     end)

@@ -168,8 +168,9 @@ end
 -- WoW's own gamepad settings, found by name at run time (the game names them; we only look for them).
 local function padCVars()
     local out = {}
-    if C_Console and C_Console.GetAllCommands then
-        local ok, list = pcall(C_Console.GetAllCommands)
+    local all = ConsoleGetAllCommands or (C_Console and C_Console.GetAllCommands)      -- the first is Forever's name for it
+    if all then
+        local ok, list = pcall(all)
         if ok and type(list) == "table" then
             for _, c in ipairs(list) do
                 local n = type(c) == "table" and c.command
@@ -182,19 +183,8 @@ local function padCVars()
 end
 API.padCVars = padCVars
 
--- Turns on WoW's gamepad interface and its button prompts, so the game shows controller buttons
--- everywhere and uses its own controller bindings.
-local function enableGamepadUI()
-    for _, n in ipairs(padCVars()) do
-        local l = n:lower()
-        local isUI = (l:find("gamepadui") or l:find("gamepad.*ui.*enable") or l:find("enable.*gamepad.*ui")) and not l:find("scale")
-        local isPrompt = l:find("prompt")
-        if isUI or isPrompt then
-            local ok, v = pcall(GetCVar, n)
-            if ok and v == "0" then pcall(SetCVar, n, "1") end
-        end
-    end
-end
+-- (The game's own controller interface is left the way the player has it. Code here used to switch it on, but it asked for the settings by a name
+-- Forever does not have, so it never did; now that the list works it would have come on for everyone, over this addon's own.)
 
 -- Start works in steps, like Esc on a keyboard: the first press closes what is open, clears the target and stops a
 -- cast, and once there is nothing left to clear the next press opens the game menu. (The game's own Escape action
@@ -320,7 +310,6 @@ local function enablePad()
     if not UbermocUIDB or not DB().auto then return end
     local ok, v = pcall(GetCVar, "GamePadEnable")
     if ok and v ~= "1" then pcall(SetCVar, "GamePadEnable", "1") end
-    pcall(enableGamepadUI)
     pcall(applyCursor, DB().cursor ~= false)
     -- Start is the stepped menu button unless something else is bound to it. It used to be the game's own Escape
     -- action; that default is replaced once.
@@ -418,7 +407,7 @@ end
 local function slotName(cmd)
     local bar, i = barButton(cmd)
     if not bar then return nil end
-    local btn = (bar == 0 and _G["ActionButton" .. i]) or _G[BAR_BUTTONS[bar] .. "Button" .. i]
+    local btn = _G[(bar == 0 and "Action" or BAR_BUTTONS[bar] or "") .. "Button" .. i]
     local act = btn and btn.action
     local name
     if type(act) == "number" and HasAction and HasAction(act) then
@@ -1874,8 +1863,8 @@ do
     API.refreshPadHints = layout
 
     local function hook(frame)
-        if not frame or frame.ubermocHintHook then return end
-        frame.ubermocHintHook = true
+        if not frame or API.note[frame].ubermocHintHook then return end
+        API.note[frame].ubermocHintHook = true
         local function hk(name, fn) if type(frame[name]) == "function" then hooksecurefunc(frame, name, fn) end end
         hk("AddHint", function(_, id, text) if id then hints[id] = { id = id, text = text }; layout() end end)
         hk("RemoveHint", function(_, id) if id then hints[id] = nil; layout() end end)

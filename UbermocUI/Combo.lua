@@ -200,7 +200,7 @@ local function plateAnchor(plate)
     local uf = plate and plate.UnitFrame
     if not uf then return end
     local np = UbermocUIDB and UbermocUIDB.nameplates and UbermocUIDB.nameplates.enemy
-    if np and np.look and np.look.nameOnly and uf.ubermocName and uf.ubermocName:IsShown() then return uf.ubermocName end
+    if np and np.look and np.look.nameOnly and API.note[uf].ubermocName and API.note[uf].ubermocName:IsShown() then return API.note[uf].ubermocName end
     return uf.healthBar or (uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar) or uf.HealthBarsContainer
 end
 
@@ -296,12 +296,12 @@ end)
 
 -- Nameplate settings preview: 3 of 5 points on the mock enemy nameplate.
 function API.previewCombo(mock, anchor, show)
-    local f = mock.ubermocCombo
+    local f = API.note[mock].ubermocCombo
     if not f then
         f = CreateFrame("Frame", nil, mock)
         f:SetAllPoints(mock)
         f:SetFrameLevel(mock:GetFrameLevel() + 20)
-        mock.ubermocCombo = f
+        API.note[mock].ubermocCombo = f
     end
     local c = DB().plate
     if show and c.on then
@@ -360,7 +360,7 @@ local function buildPage()
         local lab = API.newLabel(sc, text, 30, y)
         local s = API.makeSlider(sc, 140, min, max, 1, px, function(v) DB()[part][key] = v; panel.refresh() end)
         s:SetPoint("TOPLEFT", 240, y)
-        s.ubermocLabel = lab
+        API.note[s].ubermocLabel = lab
         ctl[part .. key] = s
         y = y - 38
     end
@@ -369,7 +369,7 @@ local function buildPage()
         local b = CreateFrame("Button", nil, sc)
         b:SetSize(28, 28); b:SetPoint("TOPLEFT", 240, y + 2)
         API.flatButton(b)
-        b.ubermocLabel = lab
+        API.note[b].ubermocLabel = lab
         local t = b:CreateTexture(nil, "ARTWORK"); t:SetPoint("TOPLEFT", 4, -4); t:SetPoint("BOTTOMRIGHT", -4, 4)
         b.paint = function() local c = DB()[part]; t:SetColorTexture(c[pre .. "r"] or c.r, c[pre .. "g"] or c.g, c[pre .. "b"] or c.b, 1) end
         b:SetScript("OnClick", function()
